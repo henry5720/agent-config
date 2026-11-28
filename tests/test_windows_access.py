@@ -40,14 +40,17 @@ echo "$FAKE_WINHOME${p#C:/Users/me}"
 
 class McpYamlTest(unittest.TestCase):
     def test_stdio_server_points_at_existing_script(self):
+        # mcp.yaml 的 windows-mcp 是 remote-access mcp windows-mcp；本機那條跑 services.yaml 的 proxy.local_stdio
         text = (ROOT / "mcp.yaml").read_text(encoding="utf-8")
-        path = re.search(r'\$HOME/\.claude/skills/([^"]+windows-mcp-stdio)', text).group(1)
+        self.assertRegex(text, r"windows-mcp:\n    command: remote-access\n    args: \[mcp, windows-mcp\]")
+        services = (ROOT / "skills" / "remote-access" / "services.yaml").read_text(encoding="utf-8")
+        path = re.search(r"local_stdio: (\S+windows-mcp-stdio)", services).group(1)
         self.assertTrue((ROOT / "skills" / path).is_file(), path)
 
 
 @unittest.skipIf(WINDOWS, "windows-mcp-stdio 在 WSL 跑")
 class WindowsMcpStdioTest(unittest.TestCase):
-    """windows-mcp-stdio：mcp.yaml 的進入點。找到 mise 裝的 shim 就 exec，找不到叫人去 apply，不是 WSL 就結束。"""
+    """windows-mcp-stdio：remote-access mcp 走本機時的進入點。找到 mise 裝的 shim 就 exec，找不到叫人去 apply，不是 WSL 就結束。"""
 
     def run_stdio(self, wsl=True, installed=True):
         with tempfile.TemporaryDirectory() as tmp:
