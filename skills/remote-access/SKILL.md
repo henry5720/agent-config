@@ -24,17 +24,17 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 
 | port | 服務 | 起、收照哪裡 | 開到 tailnet 外 |
 |---|---|---|---|
-| 9222 | Chrome 的 CDP（agent 的 headless 或使用者的獨立 profile），chrome-devtools MCP 寫死連它 | `browser-access` skill | 不行，沒有驗證 |
+| 9222 | Chrome 的 CDP（agent 這台的 headless，或 `up browser <host> --local-port 9222` 轉來的那一台），chrome-devtools MCP 寫死連它 | `browser-access` skill | 不行，沒有驗證 |
 | 9377 | `playwright-cli show` 的畫面（看 agent 的瀏覽器、接手） | `browser-access` skill | 不行，沒有驗證 |
 | 9555 | Playwright 插件的 relay（接使用者日常的 Chrome） | `browser-access` skill（`playwright-extension-attach`） | 只經 `playwright-extension-attach --tunnel` |
 | 1080 | 反向 SOCKS（`ssh -R`，借使用者的網路） | `browser-access` skill | 不行，沒有驗證 |
 | 7681 | ttyd 網頁 shell | dotfiles 的 [ttyd-serve](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/ttyd-serve.md) | 可以，ttyd 帶隨機密碼 |
-| 18000–18099 | 服務定義走 forward 模式、`local_port: auto` 時 agent 這台接的 port（windows-mcp）：`up` 每台挑一個沒被佔的，`ps` 列出挑到哪個；serve 模式不佔本機 port | `remote-access up` | 照服務 |
-| `services.yaml` 寫死的 `local_port` | forward 模式寫死 port 的服務（browser 的 9222） | `remote-access up` | 照服務 |
+| 18000–18099 | 服務定義走 forward 模式、`local_port: auto` 時 agent 這台接的 port（windows-mcp 的 forward 機器、browser）：`up` 每台挑一個沒被佔的，`up` 印的 `網址：` 和 `ps` 列出挑到哪個；serve 模式不佔本機 port | `remote-access up` | 照服務 |
+| `services.yaml` 寫死的 `local_port`、`up --local-port` | forward 模式指定 port 的那一台 | `remote-access up` | 照服務 |
 
-服務定義的 port 以 `services.yaml` 為準，這張不抄數字。agent 那台在 WSL mirrored networking 下跟 Windows 共用 port，`local_port` 要跟服務本身的 `port` 錯開。`hosts.<host>` 寫數字的 `local_port` 蓋掉 auto。browser 的 `local_port` 跟 `port` 相同（chrome-devtools MCP 寫死 9222），同時只接一台。
+服務定義的 port 以 `services.yaml` 為準，這張不抄數字。agent 那台在 WSL mirrored networking 下跟 Windows 共用 port，`local_port` 要跟服務本身的 `port` 錯開。`hosts.<host>` 寫數字的 `local_port`、`up --local-port` 蓋掉 auto。browser 每台各一個 auto 的 port，所以能同時接好幾台；要給 chrome-devtools MCP 查某一台時 `up browser <host> --local-port 9222`，同時只有一台能佔 9222（這台的 headless 開著時也佔著）。
 
-**寫死的 port 被佔就回報，不換 port**（auto 的會跳過被佔的，挑下一個）。 換了會接到錯的 server，或跟寫死 port 的 MCP 設定對不上。用 `ss -ltnp | grep <port>` 找出是誰（Windows 用 `Get-NetTCPConnection -State Listen -LocalPort <port> -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess }`，沒印東西就是沒人在聽），告訴使用者，由他決定。
+**寫死或 `--local-port` 指定的 port 被佔就回報，不換 port**（auto 的會跳過被佔的，挑下一個）。 換了會接到錯的 server，或跟寫死 port 的 MCP 設定對不上。用 `ss -ltnp | grep <port>` 找出是誰（Windows 用 `Get-NetTCPConnection -State Listen -LocalPort <port> -ErrorAction SilentlyContinue | ForEach-Object { Get-Process -Id $_.OwningProcess }`，沒印東西就是沒人在聽），告訴使用者，由他決定。
 
 ## 同一台
 
@@ -50,8 +50,9 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
    - 那台第一次 `up` 要加 `--create-task`：常駐 task 會一直留在那台。browser 的 task 由 browser-access 建：`up` 回報沒有 task 時照 browser-access 問。
    - 客戶的機器：`up`、`down`、`ps <服務> <host>` 都會在那台跑 PowerShell，每次都先問。客戶機器在 `services.yaml` 的 `hosts.<host>` 設 `keep: false`（範例在檔案註解），task 由 `up` 建、`down` 刪。
 2. **起**：`remote-access up <服務> <host>`。已經起好而且驗證過時只回報，重跑安全。
-   完成條件：印出 `網址：…`（或 `已經起好：…`）和 `MCP：<名稱>`。服務有 `proxy`（windows-mcp）時印的是 `MCP：<名稱>，工具帶 host: <host>`：用那筆 MCP 的工具、帶 `host`，見 [一個 MCP 接所有機器](#一個-mcp-接所有機器remote-access-mcp)。
-3. **查**：`remote-access ps` 列出這台 `up` 過、還沒 `down` 的機器，各自的網址或本機 port、MCP 名稱、驗證過沒；連不上、沒在跑也列。別台 agent 機器 `up` 的不在裡面，要查就 `ps <服務> <host>`。
+   完成條件：印出 `網址：…`（或 `已經起好：…`）和 `MCP：<名稱>`；browser 沒轉到 9222 時印的是 `這個 port 沒有 MCP：直接連 …`，照 browser-access〈同時接多台〉用。服務有 `proxy`（windows-mcp）時印的是 `MCP：<名稱>，工具帶 host: <host>`：用那筆 MCP 的工具、帶 `host`，見 [一個 MCP 接所有機器](#一個-mcp-接所有機器remote-access-mcp)。
+3. **查**：`remote-access ps` 列出這台 `up` 過、還沒 `down` 的機器，各自的網址或本機 port（第四欄）、MCP 名稱、驗證過沒；連不上、沒在跑也列。別台 agent 機器 `up` 的不在裡面，要查就 `ps <服務> <host>`。
+   forward 的轉發已經開著時要換 port（例如 browser 改轉到 9222），先 `down` 再 `up --local-port <port>`。
 4. **收**：`remote-access down <服務> <host>`。
    完成條件：印 `已收乾淨` 或 `本來就沒開`。
 5. **換 key**：`remote-access key init` 第一次產生，`remote-access key rotate` 換新並重起已接上的機器；兩個都要重開 session 才讀得到。

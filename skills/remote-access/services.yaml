@@ -44,8 +44,9 @@ services:
     # 使用者在 Windows 個人電腦上的獨立 profile Chrome（browser-access）。CDP 沒有驗證，只走 ssh 轉發
     mode: forward
     port: 9222
-    # chrome-devtools MCP 寫死 127.0.0.1:9222（mcp.yaml），本機也接 9222。被佔就報錯，不換
-    local_port: 9222
+    # 每台各挑一個本機 port（18000–18099），同時接好幾台：agent 用 playwright-cli -s=<host> attach --cdp 各接各的（#171）。
+    # 這台自己的 headless Chrome 留在 9222；要給 chrome-devtools MCP 查那台時 up 加 --local-port 9222，被佔就報錯，不換
+    local_port: auto
     # Interactive task 開在使用者的桌面：從 ssh 直接開的 Chrome 在 session 0，看不到視窗
     needs_desktop: true
     start:
@@ -58,5 +59,6 @@ services:
       expect_without: 200
       # 每支 Chrome 的 webSocketDebuggerUrl 不同：這台 9222 看到的要跟那台自己的一樣，不然就是接到別支
       same_as_host: webSocketDebuggerUrl
-    # stdio 的 MCP，mcp.yaml 沒有網址可以對
+    # stdio 的 MCP，mcp.yaml 沒有網址可以對；它寫死 127.0.0.1:9222（mcp.yaml），轉到 9222 時才算接上它
     mcp: chrome-devtools
+    mcp_local_port: 9222

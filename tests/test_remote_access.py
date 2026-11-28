@@ -7,6 +7,7 @@ tailscale、cloudflared、curl、sudo 都換成 PATH 上的假指令（見 FAKE_
 假 curl 打公開網址：有東西開著時帶了正確 header 回 200、否則 401；沒開時 Funnel 回 000、quick tunnel 回 530。
 假 powershell.exe 模擬從 WSL 叫 Windows 的程式：它開的 tailscale／cloudflared 在 powershell.exe 被停掉後還在跑。
 """
+import json
 import os
 import re
 import select
@@ -758,7 +759,8 @@ if [ "$1 $2 $3" = "ip -4 company-ec2" ]; then echo "__EC2_IP__"; exit 0; fi
 exit 1
 """.replace("__EC2_IP__", EC2_IP)
 
-# 假 curl：serve 打 https://<host>.tail123.ts.net/…，狀態在 $FAKE_STATE/<host>/；forward 打本機 port，當成轉到 box。
+# 假 curl：serve 打 https://<host>.tail123.ts.net/…，狀態在 $FAKE_STATE/<host>/；forward 打本機 port，
+# 當成轉到 master（-L 的參數）開在那個 port 的那台，都沒有就當成 box。
 # windows-mcp 聽著、serve（或轉發）開著時，帶的 key 跟那台 config 一樣回 200，否則 401；沒開回 000
 # /json/version（browser）沒有驗證：$FAKE_STATE/local-cdp.json 在時代表這台的 port 上是別支 Chrome，回它；
 # 不然轉發開著、Chrome 聽著就回 box 那支。跟真的 Chrome 一樣，webSocketDebuggerUrl 的 host:port 照請求的 Host
@@ -766,7 +768,13 @@ exit 1
 FAKE_SERVE_CURL = r"""#!/usr/bin/env bash
 header=""; url=""
 for a in "$@"; do case "$a" in http*) url="$a" ;; esac; done
-case "$url" in http://127.0.0.1:*) host=box ;; *) host="${url#https://}"; host="${host%%.*}" ;; esac
+case "$url" in
+  http://127.0.0.1:*) port=${url#http://127.0.0.1:}; port=${port%%/*}; host=box
+    for m in "$FAKE_STATE"/*/master; do
+      case "$(cat "$m" 2>/dev/null)" in "127.0.0.1:$port:"*) host=$(basename "$(dirname "$m")") ;; esac
+    done ;;
+  *) host="${url#https://}"; host="${host%%.*}" ;;
+esac
 state="$FAKE_STATE/$host"; mkdir -p "$state"
 printf 'curl' >> "$state/calls"; printf ' %q' "$@" >> "$state/calls"; echo >> "$state/calls"
 case "$url" in */json/version)
@@ -1303,8 +1311,9 @@ class BrowserTest(ServeFixture):
         self.local_port = free_port()
         services = yaml.safe_load(SERVICES.read_text())
         svc = services["services"]["browser"]
-        self.assertEqual((svc["mode"], svc["port"], svc["local_port"]), ("forward", 9222, 9222))
-        svc["local_port"] = self.local_port
+        self.assertEqual((svc["mode"], svc["port"], svc["local_port"], svc["mcp_local_port"]), ("forward", 9222, "auto", 9222))
+        # 寫死成空的 port，當成 chrome-devtools MCP 的 9222（up --local-port 9222 的情況）
+        svc["local_port"] = svc["mcp_local_port"] = self.local_port
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
@@ -1430,6 +1439,115 @@ class BrowserTest(ServeFixture):
         self.assertNotIn("# remote-access:stop", self.read("scripts"))
         code, out = self.run_cli([*DOWN, "browser", "box"])
         self.assertIn("本來就沒開", out)
+
+
+class BrowserMultiHostTest(ServeFixture):
+    """browser 同時接多台：local_port: auto 每台各挑一個，--local-port 指定給 chrome-devtools MCP 的那個（#171）。
+
+    真的 9222 這台的 headless 可能在用：chrome-devtools MCP 的 port（mcp_local_port）換成空的 port 代替 9222。
+    """
+
+    def setUp(self):
+        super().setUp()
+        import yaml
+        self.mcp_port = free_port()
+        services = yaml.safe_load(SERVICES.read_text())
+        services["services"]["browser"]["mcp_local_port"] = self.mcp_port
+        path = Path(self.tmp.name) / "services.yaml"
+        path.write_text(yaml.safe_dump(services, allow_unicode=True))
+        self.env["REMOTE_ACCESS_SERVICES"] = str(path)
+        del self.env["WINDOWS_MCP_AUTH_KEY"]
+        for host, cdp in (("box", "box-1111"), ("laptop", "laptop-3333")):
+            st = self.base / host
+            st.mkdir(exist_ok=True)
+            for name, body in (("desktop", ""), ("task", ""), ("cdp-id", cdp)):
+                (st / name).write_text(body)
+
+    def saved_port(self, host):
+        path = Path(self.env["HOME"]) / ".local" / "state" / "remote-access" / f"browser-{host}.json"
+        return json.loads(path.read_text())["local_port"] if path.exists() else None
+
+    def browser_rows(self):
+        code, out = self.run_cli([*PS])
+        self.assertEqual(code, 0, out)
+        return [l.split() for l in out.splitlines() if l.startswith("browser ")], out
+
+    def test_two_hosts_each_get_their_own_port_and_down_one_keeps_other(self):
+        ports = {}
+        for host, cdp in (("box", "box-1111"), ("laptop", "laptop-3333")):
+            code, out = self.run_cli([*UP, "browser", host])
+            self.assertEqual(code, 0, out)
+            ports[host] = self.saved_port(host)
+            self.assertIn(f"網址：http://127.0.0.1:{ports[host]}/json/version", out)
+            self.assertIn(f"接到的是 {host} 那支", out)
+            self.assertIn(f"/devtools/browser/{cdp}", out)
+            # auto 的 port 不是 chrome-devtools MCP 的：說直接連、要 MCP 怎麼做
+            self.assertIn(f"直接連 http://127.0.0.1:{ports[host]}", out)
+            self.assertIn(f"--local-port {self.mcp_port}", out)
+            self.assertEqual((self.base / host / "master").read_text(), f"127.0.0.1:{ports[host]}:127.0.0.1:9222")
+        self.assertTrue(all(18000 <= p < 18100 for p in ports.values()), ports)
+        self.assertNotEqual(ports["box"], ports["laptop"])
+        rows, out = self.browser_rows()
+        self.assertEqual(sorted(rows), [["browser", h, "forward", f"http://127.0.0.1:{ports[h]}/json/version", "-", "通過"]
+                                        for h in ("box", "laptop")], out)
+        code, out = self.run_cli([*DOWN, "browser", "box"])
+        self.assertEqual(code, 0, out)
+        self.assertIsNone(self.saved_port("box"))
+        rows, out = self.browser_rows()
+        self.assertEqual(rows, [["browser", "laptop", "forward", f"http://127.0.0.1:{ports['laptop']}/json/version", "-", "通過"]], out)
+
+    def test_local_port_for_chrome_devtools_mcp(self):
+        code, out = self.run_cli([*UP, "browser", "box", "--local-port", str(self.mcp_port)])
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"網址：http://127.0.0.1:{self.mcp_port}/json/version", out)
+        self.assertIn("MCP：chrome-devtools，", out)
+        self.assertEqual(self.read("master"), f"127.0.0.1:{self.mcp_port}:127.0.0.1:9222")
+        rows, out = self.browser_rows()
+        self.assertEqual(rows, [["browser", "box", "forward", f"http://127.0.0.1:{self.mcp_port}/json/version",
+                                 "chrome-devtools", "通過"]], out)
+        # 重跑 up 不帶 --local-port：轉發開著，照記下的報
+        code, out = self.run_cli([*UP, "browser", "box"])
+        self.assertIn(f"已經起好：http://127.0.0.1:{self.mcp_port}/json/version", out)
+        # 開著時要換 port：先 down
+        code, out = self.run_cli([*UP, "browser", "box", "--local-port", str(free_port())])
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"已經開在 {self.mcp_port}", out)
+        self.assertEqual(self.read("master"), f"127.0.0.1:{self.mcp_port}:127.0.0.1:9222")
+        # down 之後再 up 不帶 --local-port：回到 auto
+        self.run_cli([*DOWN, "browser", "box"])
+        code, out = self.run_cli([*UP, "browser", "box"])
+        self.assertEqual(code, 0, out)
+        self.assertTrue(18000 <= self.saved_port("box") < 18100, out)
+
+    def test_local_port_taken_says_whose_and_does_not_switch(self):
+        code, out = self.run_cli([*UP, "browser", "laptop", "--local-port", str(self.mcp_port)])
+        self.assertEqual(code, 0, out)
+        # 假 ssh 不真的聽 port：自己佔住，當成 laptop 的轉發
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", self.mcp_port))
+            taken.listen()
+            code, out = self.run_cli([*UP, "browser", "box", "--local-port", str(self.mcp_port)])
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"{os.getpid()}/python", out)
+        self.assertIn("記錄裡是 up browser laptop 的轉發", out)
+        self.assertIn("不自動換 port", out)
+        self.assertFalse(self.has("master"))
+        self.assertIsNone(self.saved_port("box"))
+
+    def test_auto_port_fails_when_it_reaches_another_chrome(self):
+        (self.base / "local-cdp.json").write_text(
+            '{"webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/browser/other-2222", "User-Agent": "HeadlessChrome/142"}')
+        code, out = self.run_cli([*UP, "browser", "box"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("接到的不是 box 那支", out)
+        self.assertFalse(self.has("master"))
+        self.assertIsNone(self.saved_port("box"))
+
+    def test_local_port_only_for_forward(self):
+        self.env["WINDOWS_MCP_AUTH_KEY"] = SERVE_KEY
+        code, out = self.run_cli([*UP, "windows-mcp", "box", "--local-port", "18050"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("--local-port 只用在 forward", out)
 
 
 # ==========================================================================
