@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# localhost 模式的 MCP 進入點：skillshare 的 mcp.yaml 指向這支，各 client 用 stdio 啟動。
+# localhost 模式的 MCP 進入點：agent 就在這台 Windows 的 WSL 時，remote-access mcp windows-mcp 用 stdio 啟動這支。
 # 只有桌機 WSL 找得到 windows-mcp.exe；其他機器印一行就結束，client 會顯示這個 server 連不上。
 set -euo pipefail
 

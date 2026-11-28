@@ -641,7 +641,10 @@ st.mkdir(exist_ok=True)
 with open(st / "calls", "a") as f:
     f.write("ssh " + " ".join(argv) + "\n")
 if argv[0] == "-G":
-    print("hostname " + os.environ.get("FAKE_HOSTNAME", host + ".tail123.ts.net"))
+    # FAKE_LOCAL_HOST：這個 Host 指到 agent 這台自己（HostName 第一段是這台的 hostname）
+    import socket
+    local = host == os.environ.get("FAKE_LOCAL_HOST")
+    print("hostname " + (socket.gethostname() + ".tail123.ts.net" if local else os.environ.get("FAKE_HOSTNAME", host + ".tail123.ts.net")))
     sys.exit(0)
 host = aliases.get(argv[argv.index("powershell") - 1], "") if "powershell" in argv else ""
 host = host or (argv[argv.index("powershell") - 1] if "powershell" in argv else "")
@@ -844,8 +847,9 @@ class ServeTest(ServeFixture):
         self.assertIn("不帶驗證=401（要 401）", out)
         self.assertIn("帶驗證=200（要 200）", out)
         self.assertIn(f"https://{WIN_HOST}/mcp", out)
-        self.assertIn("/mcp 重連", out)
-        self.assertIn("windows-mcp-box", out)
+        # 一筆 MCP 接所有機器（remote-access mcp），印名稱和要帶的 host
+        self.assertIn("MCP：windows-mcp，工具帶 host: box", out)
+        self.assertIn("/mcp 重連一次", out)
         # key 經 sftp 到那台、寫進設定檔，暫存檔讀完就刪；allowlist 是 company-ec2 的 tailnet IP
         self.assertEqual(self.read("config"), SERVE_KEY)
         self.assertFalse(self.has("keyfile"))
@@ -1048,6 +1052,13 @@ class ServeTest(ServeFixture):
         self.assertEqual(self.read("serve"), "other")
 
     def test_up_says_when_mcp_yaml_has_no_entry_for_that_url(self):
+        # services.yaml 沒寫 mcp 名稱的服務：照網址到 mcp.yaml 找
+        import yaml
+        services = yaml.safe_load(SERVICES.read_text())
+        del services["services"]["windows-mcp"]["mcp"]
+        path = Path(self.tmp.name) / "services.yaml"
+        path.write_text(yaml.safe_dump(services, allow_unicode=True))
+        self.env["REMOTE_ACCESS_SERVICES"] = str(path)
         self.mcp_file.write_text("servers: {}\n")
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
         self.assertEqual(code, 0, out)
@@ -1061,8 +1072,8 @@ class ServeTest(ServeFixture):
             self.assertEqual(code, 0, out)
         rows, _ = self.ps_rows()
         self.assertEqual(rows, [
-            ["windows-mcp", "box", "serve", f"https://{WIN_HOST}/mcp", "windows-mcp-box", "通過"],
-            ["windows-mcp", "laptop", "serve", "https://laptop.tail123.ts.net/mcp", "windows-mcp-laptop", "通過"],
+            ["windows-mcp", "box", "serve", f"https://{WIN_HOST}/mcp", "windows-mcp", "通過"],
+            ["windows-mcp", "laptop", "serve", "https://laptop.tail123.ts.net/mcp", "windows-mcp", "通過"],
         ])
         code, out = self.run_cli([*DOWN, "windows-mcp", "box"])
         self.assertEqual(code, 0, out)
@@ -1251,11 +1262,11 @@ class ForwardTest(ServeFixture):
     def test_forward_ps_lists_local_port(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
         rows, out = self.ps_rows()
-        self.assertEqual(rows, [["windows-mcp", "box", "forward", f"http://127.0.0.1:{self.local_port}/mcp", "-", "通過"]])
+        self.assertEqual(rows, [["windows-mcp", "box", "forward", f"http://127.0.0.1:{self.local_port}/mcp", "windows-mcp", "通過"]])
         # 那台還在跑、這台的轉發斷了：照樣列出來，說驗不了
         (self.state / "master").unlink()
         rows, out = self.ps_rows()
-        self.assertEqual(rows[0][2:5] + [" ".join(rows[0][5:])], ["forward", f"http://127.0.0.1:{self.local_port}/mcp", "-", "在跑但轉發沒開（重跑 up，不用了就 down）"], out)
+        self.assertEqual(rows[0][2:5] + [" ".join(rows[0][5:])], ["forward", f"http://127.0.0.1:{self.local_port}/mcp", "windows-mcp", "在跑但轉發沒開（重跑 up，不用了就 down）"], out)
         self.run_cli([*DOWN, "windows-mcp", "box"])
         rows, out = self.ps_rows()
         self.assertEqual(rows, [], out)
