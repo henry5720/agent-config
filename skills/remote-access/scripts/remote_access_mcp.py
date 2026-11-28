@@ -21,8 +21,8 @@ mcp.yaml 寫 `{command: remote-access, args: [mcp, <服務>]}`，client 用時�
   REMOTE_ACCESS_MCP_TTL  找機器的結果留幾秒，預設 10（測試設 0）
 """
 import argparse
+import concurrent.futures
 import contextlib
-import io
 import json
 import os
 import shutil
@@ -44,10 +44,19 @@ class ToolError(Exception):
     pass
 
 
-def leaf(e):
+def raise_tool_error(msg):
+    raise ToolError(msg)
+
+
+def leaf_exc(e):
     """anyio 的 task group 把錯誤包成好幾層 ExceptionGroup：只留最裡面那個。"""
     while isinstance(e, BaseExceptionGroup) and e.exceptions:
         e = e.exceptions[0]
+    return e
+
+
+def leaf(e):
+    e = leaf_exc(e)
     return str(e) or repr(e)
 
 
@@ -57,10 +66,15 @@ def main(argv, prog):
     parser.add_argument("service", help="services.yaml 裡有 proxy 的服務名稱")
     args = parser.parse_args(argv)
     try:
-        import mcp  # noqa: F401
+        import importlib.metadata
         import yaml  # noqa: F401
+        # 系統 Python 裝的是別版（mcp 1.x 的 API 不同）也走 uv
+        ok = importlib.metadata.version("mcp") == REQUIREMENTS[0].split("==")[1] and sys.version_info >= (3, 11)
     except ImportError:
+        ok = False
+    if not ok:
         reexec(argv)
+    ras.die = raise_tool_error  # mcp 行程裡 ras 的錯誤只讓那次呼叫失敗，不結束行程
     svc = ras.load_services().get(args.service)
     if not svc or "proxy" not in svc:
         ras.die(f"{args.service} 不能用 remote-access mcp：services.yaml 裡有 proxy 的才行"
@@ -91,6 +105,7 @@ class Proxy:
         self.service = service
         self.local_cmd = str(SKILLS_DIR / svc["proxy"]["local_stdio"]) if svc["proxy"].get("local_stdio") else ""
         self.lock = threading.Lock()
+        self.key_locks = {}
         self.cache = {}
         self.ttl = float(os.environ.get("REMOTE_ACCESS_MCP_TTL", "10"))
         self.tools_file = ras.state_dir() / f"mcp-tools-{service}.json"
@@ -98,26 +113,25 @@ class Proxy:
         self.local_scope = None
 
     def guarded(self, fn, *args):
-        """一次只跑一個（die 的訊息從 stdout 收），結果留 ttl 秒；die 變成 ToolError。"""
+        """結果留 ttl 秒。同一個查法同時只跑一次；查別台的不用等（一台卡在 ssh 逾時不拖住別台）。"""
         key = (fn.__name__, *args)
         with self.lock:
+            key_lock = self.key_locks.setdefault(key, threading.Lock())
+        with key_lock:
             hit = self.cache.get(key)
             if hit and time.monotonic() - hit[0] < self.ttl:
                 return hit[1]
-            out = io.StringIO()
             try:
-                with contextlib.redirect_stdout(out):
-                    value = fn(*args)
-            except SystemExit:
-                raise ToolError(out.getvalue().strip() or "查不到") from None
+                value = fn(*args)
+            except ToolError:
+                raise
             except Exception as e:  # ssh config 讀不到這類：只讓這次呼叫失敗
                 raise ToolError(f"查機器時出錯：{e!r}") from None
             self.cache[key] = (time.monotonic(), value)
             return value
 
     def forget(self):
-        with self.lock:
-            self.cache.clear()
+        self.cache.clear()
 
     def local_hosts(self):
         """agent 這台就是那台 Windows（WSL）時，ssh config 裡指到它的 Host。"""
@@ -148,8 +162,8 @@ class Proxy:
             if not rows:
                 return {}, {host: f"{host} 沒在跑：重跑 remote-access up {self.service} {host}"}
         else:
-            rows = ras.running(self.service)
-        avail = {local[0]: {"host": local[0], "mode": "local"}} if local and not host else {}
+            return self.discover_all(local)
+        avail = {}
         down = {}
         for row in rows:
             if row[1] in local:  # agent 這台自己也 up 過：走本機那條
@@ -159,6 +173,28 @@ class Proxy:
                 down[name] = f"{name}：{row[4]}（重跑 remote-access up {self.service} {row[1]}，不用了就 down）"
             else:
                 avail[name] = {**self.target(row), "host": name}
+        return avail, down
+
+    def discover_all(self, local):
+        """local 加上 up 過的每一台；各台平行查，一台設定錯、連不上只放進不能用的。"""
+        avail = {local[0]: {"host": local[0], "mode": "local"}} if local else {}
+        down, seen = {}, {ras.ssh_hostname(h) for h in local}
+        hosts = []
+        for s, h in ras.recorded():
+            same = ras.ssh_hostname(h) or h  # `Host desktop henry-desktop` 是同一台：只查一次
+            if s == self.service and same not in seen:
+                seen.add(same)
+                hosts.append(h)
+
+        def one(h):
+            try:
+                return self.guarded(self.discover, h)
+            except ToolError as e:
+                return {}, {h: str(e)}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            for a, d in pool.map(one, hosts):
+                avail.update(a)
+                down.update(d)
         return avail, down
 
     def pick(self, host):
@@ -192,6 +228,8 @@ async def serve(proxy):
     import mcp_types as types
     from mcp.server.lowlevel import Server
     from mcp.server.stdio import stdio_server
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import CONNECTION_CLOSED
 
     def error(msg):
         return types.CallToolResult(content=[types.TextContent(type="text", text=msg)], is_error=True)
@@ -211,7 +249,11 @@ async def serve(proxy):
             except Exception as e:  # 這台不行換下一台
                 print(f"remote-access mcp：{target['host']} 的 tools/list 失敗：{leaf(e)}", file=sys.stderr)
                 continue
-            proxy.tools_file.write_text(json.dumps([t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in tools]))
+            # 四個 client 各起一支：先寫暫存檔再 rename，別支不會讀到半份；寫不進去也照樣回工具
+            with contextlib.suppress(OSError):
+                tmp = proxy.tools_file.with_name(f"{proxy.tools_file.name}.{os.getpid()}")
+                tmp.write_text(json.dumps([t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in tools]))
+                os.replace(tmp, proxy.tools_file)
             break
         else:
             with contextlib.suppress(OSError, ValueError):
@@ -246,13 +288,15 @@ async def serve(proxy):
         from mcp.client.streamable_http import streamable_http_client
         from mcp.shared._httpx_utils import create_mcp_http_client
         if target["mode"] == "local":
-            client = await local_client(Client, StdioServerParameters)
+            client, scope = await local_client(Client, StdioServerParameters)
             try:
                 return await fn(client)
-            except Exception:
-                # stdio 掛了：收掉，下次重起（先清掉，keep_local 還沒收完前的呼叫也不會拿到它）
-                proxy.local_client = None
-                proxy.local_scope.cancel()
+            except Exception as e:
+                # 只有 stdio 斷了才收掉重起；上游回錯誤不重起（windows-mcp.exe 起一次要幾秒）
+                if not (isinstance(leaf_exc(e), MCPError) and leaf_exc(e).error.code != CONNECTION_CLOSED):
+                    if proxy.local_client is client:  # 別的呼叫已經換成新起的就不動
+                        proxy.local_client = None
+                    scope.cancel()
                 raise
         key = os.environ.get(target["key_env"] or "", "")
         if target["key_env"] and not key:
@@ -269,7 +313,7 @@ async def serve(proxy):
         async with local_lock:
             if proxy.local_client is None:
                 await tg.start(keep_local, Client, StdioServerParameters)
-            return proxy.local_client
+            return proxy.local_client, proxy.local_scope
 
     async def keep_local(Client, StdioServerParameters, task_status):
         # 進出 Client 要在同一個 task，所以由這個 task 拿著；出錯只收這條，不帶倒整個 server

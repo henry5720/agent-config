@@ -174,6 +174,29 @@ class McpTest(ServeFixture):
         self.assertEqual((box.is_error, self.text(box)), (False, "box"))
         self.assertEqual(self.text(default), "box")  # 只剩一台能用：不填 host 就是它
 
+    def test_hung_host_does_not_hold_up_calls_to_another(self):
+        self.fake_up("box")
+        self.fake_up("laptop", serve=False)
+        self.env["FAKE_HANG_HOST"] = "laptop"  # 連上後 PowerShell 卡住，probe 等到 REMOTE_ACCESS_PROBE_TIMEOUT（3 秒）
+
+        async def run(c):
+            # mcp 的 Client 第一次 call_tool 前會先 tools/list（驗 output schema）；先列好，量的只是呼叫本身
+            await c.list_tools()
+            done = {}
+            async def one(h):
+                await c.call_tool("whoami", {"host": h})
+                done[h] = time.monotonic() - start
+            start = time.monotonic()
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(one, "laptop")
+                await anyio.sleep(0.2)
+                tg.start_soon(one, "box")
+            return done
+
+        done = self.mcp(run)
+        self.assertGreater(done["laptop"], 2.5)
+        self.assertLess(done["box"], 2.0)
+
     def test_host_whose_server_died_fails_and_proxy_keeps_running(self):
         self.fake_up("box")
         dead = self.servers[0]
