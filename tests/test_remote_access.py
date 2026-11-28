@@ -1505,9 +1505,15 @@ class BrowserMultiHostTest(ServeFixture):
         rows, out = self.browser_rows()
         self.assertEqual(rows, [["browser", "box", "forward", f"http://127.0.0.1:{self.mcp_port}/json/version",
                                  "chrome-devtools", "通過"]], out)
-        # 重跑 up 不帶 --local-port：轉發開著，照記下的報
-        code, out = self.run_cli([*UP, "browser", "box"])
-        self.assertIn(f"已經起好：http://127.0.0.1:{self.mcp_port}/json/version", out)
+        # 重跑 up 不帶 --local-port、或帶同一個：轉發開著，照記下的報
+        for extra in ([], ["--local-port", str(self.mcp_port)]):
+            code, out = self.run_cli([*UP, "browser", "box", *extra])
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"已經起好：http://127.0.0.1:{self.mcp_port}/json/version", out)
+        # dry-run 也先說要 down（ssh -O check 不連那台）
+        code, out = self.run_cli([*UP, "browser", "box", "--local-port", "18099", "--dry-run"])
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"已經開在 {self.mcp_port}", out)
         # 開著時要換 port：先 down
         code, out = self.run_cli([*UP, "browser", "box", "--local-port", str(free_port())])
         self.assertEqual(code, 1, out)
@@ -1542,6 +1548,18 @@ class BrowserMultiHostTest(ServeFixture):
         self.assertIn("接到的不是 box 那支", out)
         self.assertFalse(self.has("master"))
         self.assertIsNone(self.saved_port("box"))
+
+    def test_stale_record_with_dead_forward_goes_back_to_auto(self):
+        self.run_cli([*UP, "browser", "box", "--local-port", str(self.mcp_port)])
+        (self.state / "master").unlink()  # 轉發斷了，記錄留著 mcp_port
+        code, out = self.run_cli([*UP, "browser", "box"])
+        self.assertEqual(code, 0, out)
+        self.assertTrue(18000 <= self.saved_port("box") < 18100, out)
+
+    def test_local_port_out_of_range(self):
+        code, out = self.run_cli([*UP, "browser", "box", "--local-port", "70000"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("1–65535", out)
 
     def test_local_port_only_for_forward(self):
         self.env["WINDOWS_MCP_AUTH_KEY"] = SERVE_KEY

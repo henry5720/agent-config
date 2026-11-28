@@ -542,9 +542,11 @@ def cmd_up(args):
         die(f"--local-port 只用在 forward 模式：{args.service} 在 {args.host} 是 {svc['mode']}")
     if args.local_port is not None and not 0 < args.local_port < 65536:
         die(f"--local-port 要是 1–65535：{args.local_port}")
-    alive = forward and not args.dry_run and forward_alive(args.host, svc)
-    if alive and args.local_port not in (None, svc["local_port"]):
-        die(f"{args.service} 在 {args.host} 的轉發已經開在 {svc['local_port']}：要換 port 先 down {args.service} {args.host} 再 up")
+    # ssh -O check 只看這台的 socket，dry-run 也查
+    alive = forward and forward_alive(args.host, svc)
+    want = args.local_port if args.local_port is not None else None if svc.get("auto_port") else svc.get("want_port")
+    if alive and want not in (None, svc["local_port"]):
+        die(f"{args.service} 在 {args.host} 的轉發已經開在 {svc['local_port']}（要 {want}）：要換 port 先 down {args.service} {args.host} 再 up")
     if forward and args.local_port is not None:
         svc["local_port"] = args.local_port
     elif forward and not alive and not args.dry_run:
@@ -590,7 +592,8 @@ def cmd_up(args):
             # 佔著的常是別台的 ssh -R：看不出是哪台，附上它回的 User-Agent（Windows／Linux、HeadlessChrome）
             ua = svc["verify"].get("same_as_host") and local_json(f"http://127.0.0.1:{svc['local_port']}{path}").get("User-Agent")
             mine = [f"{s} {h}" for s, h in recorded() if (s, h) != (args.service, args.host)
-                    and saved(s, h).get("local_port") == svc["local_port"]]
+                    and saved(s, h).get("local_port") == svc["local_port"]
+                    and forward_alive(h, {"name": s})]
             die(f"這台的 {svc['local_port']} 被別的程式佔著（{owner}" + (f"；它回的 User-Agent：{printable(ua)}" if ua else "")
                 + (f"；記錄裡是 up {mine[0]} 的轉發" if mine else "") + "）：請使用者處理，不自動換 port")
     running_there = state.get("listen") == "ours" or state.get("serve") == "ours"
@@ -606,6 +609,10 @@ def cmd_up(args):
             cannot_compare(args, svc, key_env)
         say("上一輪起的沒通過驗證，收掉重起")
         stop(args.host, svc)
+        if forward and svc["auto_port"] and args.local_port is None:
+            # 記下的 port 可能是舊版留的、或已經給別台：重挑，不然會跳過 port_owner 的檢查
+            svc["local_port"] = pick_port(args.service, args.host, svc["local_port"])
+            url = f"http://127.0.0.1:{svc['local_port']}"
     # 那台已經在聽（使用者開著的 Chrome）：不叫 task，叫了會在他桌面多彈一個視窗
     already_listening = forward and svc["keep_running"] and state.get("listen") == "ours"
     if not keyed and not already_listening:
