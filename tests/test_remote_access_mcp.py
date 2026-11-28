@@ -48,6 +48,12 @@ async def slow(seconds: float) -> str:
     return name
 
 @app.tool()
+def big_screenshot() -> ImageContent:
+    import random
+    data = random.Random(name).randbytes(3 * 1024 * 1024)
+    return ImageContent(type="image", data=base64.b64encode(data).decode(), mime_type="image/png")
+
+@app.tool()
 def crash() -> str:
     import os
     os._exit(1)
@@ -152,7 +158,7 @@ class McpTest(ServeFixture):
             return tools, out, time.monotonic() - start
 
         tools, out, took = self.mcp(both)
-        self.assertEqual(sorted(tools), ["Screenshot", "crash", "list_hosts", "slow", "whoami"])
+        self.assertEqual(sorted(tools), ["Screenshot", "big_screenshot", "crash", "list_hosts", "slow", "whoami"])
         self.assertIn("host", tools["whoami"].input_schema["properties"])
         self.assertIn("seconds", tools["slow"].input_schema["properties"])
         self.assertEqual({h: self.text(r) for h, r in out.items()}, {"box": "box", "laptop": "laptop"})
@@ -240,6 +246,14 @@ class McpTest(ServeFixture):
         result = self.call("Screenshot", host="box")
         self.assertEqual([(c.type, c.data, c.mime_type) for c in result.content], [("image", png("box"), "image/png")])
 
+    def test_screenshot_over_1_mib_comes_back_whole(self):
+        # mcp 預設一個 SSE event 只收 1 MiB：3 MiB 的圖（base64 後約 4 MiB）也要原樣回來
+        import random
+        self.fake_up("box")
+        result = self.call("big_screenshot", host="box")
+        self.assertFalse(result.is_error, self.text(result))
+        self.assertEqual(base64.b64decode(result.content[0].data), random.Random("box").randbytes(3 * 1024 * 1024))
+
     def test_wrong_key_fails_that_call(self):
         self.fake_up("box")
         self.env["WINDOWS_MCP_AUTH_KEY"] = "another-key-0123456789"
@@ -252,13 +266,13 @@ class McpTest(ServeFixture):
         names = lambda: sorted(t.name for t in self.mcp(lambda c: c.list_tools()).tools)
         self.assertEqual(names(), ["list_hosts"])  # 沒有快取：只有 list_hosts
         self.fake_up("box")
-        self.assertEqual(names(), ["Screenshot", "crash", "list_hosts", "slow", "whoami"])
+        self.assertEqual(names(), ["Screenshot", "big_screenshot", "crash", "list_hosts", "slow", "whoami"])
         self.assertTrue((self.ra_state / "mcp-tools-windows-mcp.json").exists())
         for p in self.servers:
             p.kill()
         (self.base / "box" / "master").unlink()
         self.env["FAKE_ONLY_HOST"] = "nobody"
-        self.assertEqual(names(), ["Screenshot", "crash", "list_hosts", "slow", "whoami"])  # 都不在：用快取
+        self.assertEqual(names(), ["Screenshot", "big_screenshot", "crash", "list_hosts", "slow", "whoami"])  # 都不在：用快取
 
     def test_agent_on_that_windows_uses_local_stdio_once(self):
         ps = self.bin / "powershell.exe"

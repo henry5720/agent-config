@@ -37,6 +37,9 @@ import remote_access_service as ras
 REQUIREMENTS = ["mcp==2.3.0", "PyYAML==6.0.2"]
 SKILLS_DIR = Path(__file__).resolve().parents[2]
 LIST_HOSTS = "list_hosts"
+# mcp 預設一個 SSE event 最多 1 MiB，windows-mcp 的 Screenshot 會超過（henry-laptop 實測）；留上限防上游亂回。
+# 本機 stdio 那條逐行讀，沒有這種上限
+MAX_SSE_EVENT = 64 * 1024 * 1024
 HOST_PROP = {"type": "string", "description": "要操作哪台：ssh config 的 Host（list_hosts 列出能用的）。只有一台能用時可以不填"}
 
 
@@ -303,7 +306,8 @@ async def serve(proxy):
             raise ToolError(f"環境變數 {target['key_env']} 沒有 key：agent 這台跑 remote-access key init 後重開 session")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         async with create_mcp_http_client(headers=headers) as http, \
-                Client(streamable_http_client(target["url"], http_client=http), mode="legacy", cache=None) as c:
+                Client(streamable_http_client(target["url"], http_client=http, max_sse_event_size=MAX_SSE_EVENT),
+                       mode="legacy", cache=None) as c:
             return await fn(c)
 
     local_lock = anyio.Lock()
