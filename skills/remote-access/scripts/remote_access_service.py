@@ -18,8 +18,9 @@ services.yaml 的 hosts.<host> 可以蓋掉個別 host 的欄位，例如客戶�
 
 up（forward 模式，services.yaml 的 hosts.<host> 設 mode: forward）：server 綁 127.0.0.1、不設 allowlist、
 不開 serve；agent 這台開 ssh ControlMaster，-L 把 local_port 轉到那台的 port，從 http://127.0.0.1:<local_port> 驗證。
-local_port 被別的程式佔著就報錯、說出是誰，不換 port。down 多做 ssh -O exit；轉發開著沒看 ssh -O check。
-ControlMaster 的 socket 在 ~/.local/state/remote-access/。
+local_port 是 auto 時從 18000–18099 挑沒被佔、也沒記給別台的 port；寫死的 local_port 被別的程式佔著就報錯、說出是誰，不換 port。
+down 多做 ssh -O exit；轉發開著沒看 ssh -O check。
+ControlMaster 的 socket、每台挑到的 port 和用的 key 變數（<服務>-<host>.json）在 ~/.local/state/remote-access/。
 
 沒有 key 的服務（browser）：不送 key、不寫設定檔，只 `schtasks /run` 叫起服務的 skill 建好的 task，
 task 不在就報錯（remote-access 不建）；那台已經在聽（使用者開著的 Chrome）就不叫 task、只開轉發；
@@ -72,6 +73,8 @@ ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # key 會寫進 TOML 字串，只收不用跳脫的字元
 KEY_RE = re.compile(r"[A-Za-z0-9._~+/=-]{16,}")
 TASK_NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
+# local_port: auto 時 forward 從這段挑（remote-access SKILL.md 本機 port 總表）
+AUTO_PORTS = range(18000, 18100)
 # verify.same_as_host、verify.path 會拼進 PowerShell
 FIELD_RE = re.compile(r"[A-Za-z0-9_-]+")
 PATH_RE = re.compile(r"/[A-Za-z0-9/._-]*")
@@ -101,10 +104,12 @@ def mcp_name(url):
     return next((name for name, s in servers.items() if (s or {}).get("url") == url), "")
 
 
-def say_mcp(svc, url, key_env):
-    # services.yaml 的 mcp 寫死名稱：stdio 的 MCP（chrome-devtools）在 mcp.yaml 沒有 url 可以對
+def say_mcp(svc, url, key_env, host):
+    # services.yaml 的 mcp 寫死名稱：stdio 的 MCP（chrome-devtools、remote-access mcp）在 mcp.yaml 沒有 url 可以對
     name = svc.get("mcp") or mcp_name(url)
-    if name:
+    if name and "proxy" in svc:
+        say(f"MCP：{name}，工具帶 host: {host}（session 裡的 {name} 只有 list_hosts 時打 /mcp 重連一次，之後不用）")
+    elif name:
         say(f"MCP：{name}" + (f"（key 用 {key_env}）" if key_env else "") + "，在 session 裡打 /mcp 重連")
     else:
         say(f"mcp.yaml 沒有網址是 {url} 的條目：用 skillshare mcp add 加一筆（bearerToken fromEnv {key_env}），"
@@ -308,9 +313,38 @@ def recorded():
     return list(dict.fromkeys(p for p in pairs if len(p) == 2))
 
 
-def set_recorded(service, host, on):
+def set_recorded(service, host, on, svc=None, key_env=None):
+    """記下或刪掉這台 up 過的（服務、host）。on 時連 forward 挑到的 port、用的 key 變數一起記，給 ps、mcp 用。"""
     pairs = [p for p in recorded() if p != (service, host)] + ([(service, host)] if on else [])
     (state_dir() / "connected").write_text("".join(f"{s} {h}\n" for s, h in pairs))
+    path = saved_path(service, host)
+    if on and svc:
+        port = svc["local_port"] if svc["mode"] == "forward" else None
+        path.write_text(json.dumps({"local_port": port, "key_env": key_env}))
+    elif not on:
+        path.unlink(missing_ok=True)
+
+
+def saved_path(service, host):
+    return state_dir() / f"{service}-{host}.json"
+
+
+def saved(service, host):
+    """up 時記下的 {local_port, key_env}；沒有回 {}。"""
+    try:
+        data = json.loads(saved_path(service, host).read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def pick_port(service, host, current):
+    """local_port: auto 的 forward 挑 port：current 沒人聽就留著用，不然從 AUTO_PORTS 挑沒人聽、也沒記給別台的。"""
+    taken = {saved(*p).get("local_port") for p in recorded() if p != (service, host)}
+    for port in [current, *AUTO_PORTS]:
+        if port in AUTO_PORTS and port not in taken and not port_owner(port):
+            return port
+    die(f"{AUTO_PORTS.start}–{AUTO_PORTS.stop - 1} 都被佔了：用 ss -ltnp 看是誰，或在 services.yaml 的 hosts.{host} 寫死 local_port")
 
 
 def forward_alive(host, svc):
@@ -392,8 +426,11 @@ def resolve(args):
         die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 serve、forward")
     if svc["mode"] == "forward":
         if not svc.get("local_port"):
-            die(f"{args.service} 要有 local_port 才能走 forward（本機 port 照 remote-access 的本機 port 總表）")
-        svc["local_port"] = int(svc["local_port"])
+            die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 remote-access 的本機 port 總表）")
+        # auto：用 up 記下的；沒記過（還沒 up、或這版之前 up 的）先當 AUTO_PORTS 第一個，up 時再挑
+        svc["auto_port"] = svc["local_port"] == "auto"
+        svc["local_port"] = int(saved(args.service, args.host).get("local_port") or AUTO_PORTS.start
+                                if svc["auto_port"] else svc["local_port"])
     # shortcut: 只支援第一個 start 是 Windows 的 task；ssh 起法、依序嘗試等需要時再加
     task = next((s["task"] for s in svc.get("start", []) if "task" in s), None)
     if not task or not TASK_NAME_RE.fullmatch(task.get("name", "")):
@@ -489,6 +526,8 @@ def cmd_up(args):
         die(f"{key_env} 的 key 格式不對：至少 16 字元，只能英數和 ._~+/=-")
     forward = svc["mode"] == "forward"
     allow = []
+    if forward and svc["auto_port"] and not args.dry_run and not forward_alive(args.host, svc):
+        svc["local_port"] = pick_port(args.service, args.host, svc["local_port"])
     if forward:
         url = f"http://127.0.0.1:{svc['local_port']}"
     else:
@@ -537,11 +576,11 @@ def cmd_up(args):
         ok = verify_service(args.host, svc, url, key_env)
         if ok:
             say(f"{args.service} 在 {args.host} 已經起好：{url}{path}")
-            say_mcp(svc, url + path, key_env)
-            set_recorded(args.service, args.host, True)
+            say_mcp(svc, url + path, key_env, args.host)
+            set_recorded(args.service, args.host, True, svc, key_env)
             return
         if ok is None:
-            cannot_compare(args, svc)
+            cannot_compare(args, svc, key_env)
         say("上一輪起的沒通過驗證，收掉重起")
         stop(args.host, svc)
     # 那台已經在聽（使用者開著的 Chrome）：不叫 task，叫了會在他桌面多彈一個視窗
@@ -589,19 +628,19 @@ def cmd_up(args):
             die(f"ssh 轉發開不起來（{err or '沒有錯誤訊息'}）。起了一半的已收掉")
     ok = verify_service(args.host, svc, url, key_env)
     if ok is None:
-        cannot_compare(args, svc)
+        cannot_compare(args, svc, key_env)
     if not ok:
         stop(args.host, svc)
         die("驗證沒過，起了一半的已收掉。看 remote-access 的 reference.md")
     via = f"（ssh 轉到 {args.host} 的 {svc['port']}）" if forward else ""
     say(f"網址：{url}{path}{via}")
-    say_mcp(svc, url + path, key_env)
-    set_recorded(args.service, args.host, True)
+    say_mcp(svc, url + path, key_env, args.host)
+    set_recorded(args.service, args.host, True, svc, key_env)
 
 
-def cannot_compare(args, svc):
+def cannot_compare(args, svc, key_env):
     """比對不了（那台查不到值）：不是接錯，轉發留著、記下來，讓 ps／down 找得到。"""
-    set_recorded(args.service, args.host, True)
+    set_recorded(args.service, args.host, True, svc, key_env)
     die(f"轉發留著（http://127.0.0.1:{svc['local_port']}）：確認 ssh {args.host} 正常後重跑 up，"
         f"不用了就 down {args.service} {args.host}")
 
@@ -690,23 +729,37 @@ def running(service=None, host=None):
     return [(*f, *hit) for f, hit in zip(found, hits) if hit and not (host and hit[1] == "沒在跑")]
 
 
+PS_HEADER = ("服務", "host", "mode", "網址或本機 port", "MCP", "驗證")
+
+
+def ps_rows(service=None, host=None, key_env=None):
+    """ps 的表格內容（不含標題），remote-access mcp 的 list_hosts 也用這份。"""
+    rows = []
+    for name, h, svc, base, note in running(service, host):
+        url = base + svc["verify"].get("path", "/")
+        rows.append((name, h, svc["mode"], url, svc.get("mcp") or mcp_name(url) or "-",
+                     f"{note}（重跑 up，不用了就 down）" if note else
+                     # up 時用 --key-env 的機器照記下的變數驗
+                     ps_verify(h, svc, base, key_env or saved(name, h).get("key_env"))))
+    return rows
+
+
+def table(rows):
+    """對齊成一行一行的字串；中文字在終端機佔兩格。"""
+    width = lambda c: sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in c)
+    widths = [max(width(r[i]) for r in rows) for i in range(len(rows[0]))]
+    return ["  ".join(c + " " * (w - width(c)) for c, w in zip(r, widths)).rstrip() for r in rows]
+
+
 def cmd_ps(args):
     if args.key_env and not ENV_NAME_RE.fullmatch(args.key_env):
         die(f"--key-env 要是環境變數名稱：{args.key_env}")
-    rows = []
-    for name, host, svc, base, note in running(args.service, args.host):
-        url = base + svc["verify"].get("path", "/")
-        rows.append((name, host, svc["mode"], url, svc.get("mcp") or mcp_name(url) or "-",
-                     f"{note}（重跑 up，不用了就 down）" if note else ps_verify(host, svc, base, args.key_env)))
+    rows = ps_rows(args.service, args.host, args.key_env)
     if not rows:
         say("沒有在跑的服務" if args.host else "這台沒有 up 過的機器（只列 up 過的；查別台用 ps <服務> <host>）")
         return
-    rows.insert(0, ("服務", "host", "mode", "網址或本機 port", "MCP", "驗證"))
-    # 中文字在終端機佔兩格
-    width = lambda c: sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in c)
-    widths = [max(width(r[i]) for r in rows) for i in range(len(rows[0]))]
-    for r in rows:
-        say("  ".join(c + " " * (w - width(c)) for c, w in zip(r, widths)).rstrip())
+    for line in table([PS_HEADER, *rows]):
+        say(line)
 
 
 def main(argv, prog):

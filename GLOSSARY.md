@@ -55,6 +55,10 @@ _Avoid_: 用來指 `AGENTS.md`（那是給模型讀的規則檔，全域那份�
 裝好 dotfiles 工具、agent 在上面做事的那台；人坐在前面的那台叫**個人電腦**。定義以 dotfiles 的 [GLOSSARY〈操作已配置主機〉](https://github.com/henry5720/dotfiles/blob/main/GLOSSARY.md#操作已配置主機)為準。
 _Avoid_: 目標機器、遠端機器
 
+**Host**:
+ssh config 裡的一台機器，服務由 remote-access 起在它上面。agent 所在的 **已配置主機** 跟它可以是不同台，也可以是同一台。
+_Avoid_: 目標機器、遠端機器
+
 **HITL 操作**:
 人可能介入的操作：看、review、喊停、接手或親手做。改到 agent 自己工作目錄以外、跑很久、或含**人工步驟**的才算。與之相對的是 **AFK 操作**。
 _Avoid_: 看得到的操作、交棒
@@ -74,6 +78,7 @@ _Avoid_: 交接（那是 issue 換手）
 - 一個 **Client** 可以讀多個 **Target**（OpenCode 同時讀 claude、codex 兩個的目錄）
 - **Own skill** 和 **Third-party skill** 都在 **Source** 裡；**Local skill** 只在 **Target** 裡
 - 一個操作不是 **HITL 操作**就是 **AFK 操作**；**人工步驟**只出現在 **HITL 操作**裡
+- agent 在一台 **已配置主機** 上，經 remote-access 操作一到多台 **Host** 上的服務
 
 ## Flagged ambiguities
 

@@ -14,6 +14,7 @@ docs/                 給人看的文件
   mcp/                MCP：四個 client 怎麼共用、key、衝突、Graphify
   hooks/              hook：add、edit、Codex trusted
   research/           研究紀錄
+  adr/                決策紀錄（為什麼這樣做、評估過哪些替代方案）
 skills/
   .metadata.json      第三方 skill 從哪裝、哪個 commit（update --all 讀它）
   <名字>/SKILL.md     自己寫的 + 第三方裝進來的，都在這層
