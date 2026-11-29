@@ -1,6 +1,6 @@
 ---
 name: browser-access
-description: 接瀏覽器：自己的 headless、使用者的獨立 profile（9222）、使用者的 Chrome 經插件（tailnet 內走 ssh，tailnet 外走一次性 tunnel）。要開瀏覽器操作或查原因（chrome-devtools MCP 連不上 9222）、使用者要你在他看得到的 Chrome 裡做事、一定要他日常的 Chrome（passkey、硬體金鑰、裝置 SSO）、網站擋機房 IP 時使用。
+description: 接瀏覽器：自己的 headless、使用者的獨立 profile（可以同時接好幾台）、使用者的 Chrome 經插件（tailnet 內走 ssh，tailnet 外走一次性 tunnel）。要開瀏覽器操作或查原因（chrome-devtools MCP 連不上 9222）、使用者要你在他看得到的 Chrome 裡做事、一定要他日常的 Chrome（passkey、硬體金鑰、裝置 SSO）、網站擋機房 IP 時使用。
 ---
 
 # browser-access
@@ -16,15 +16,28 @@ description: 接瀏覽器：自己的 headless、使用者的獨立 profile（92
 
 - **同一台**（你跑在使用者面前那台 Windows，`uname -s` 印 `MINGW*`／`MSYS*`；他可能是 ssh 進來的，不確定就問他）→ 照下面〈同一台 Windows〉。
 - **你跑在 Windows、使用者在別台** → tailnet 內用獨立 profile（照下一條）。一定要插件或使用者在 tailnet 外時，跟使用者說這台接不了，請他從 Linux／macOS 的已配置主機開 session。
-- **tailnet 內** → 讀服務卡〈先挑哪支 Chrome〉決定用哪支，再照那一節做到它寫的「怎麼確認」成立。轉發由使用者在他的個人電腦開；ssh 指令照抄服務卡給他。例外：獨立 profile 在 Windows、你 ssh 得進那台時，一律照 `remote-access`〈服務定義〉跑 `remote-access up browser <host>`。`up` 說那台還沒有 `chrome-agent` task 時，問使用者要不要建（建了會一直留在他那台），他說好再照服務卡〈獨立 profile〉那段建，再重跑 `up`。
+- **tailnet 內** → 讀服務卡〈先挑哪支 Chrome〉決定用哪支，再照那一節做到它寫的「怎麼確認」成立。轉發由使用者在他的個人電腦開；ssh 指令照抄服務卡給他。例外：獨立 profile 在 Windows、你 ssh 得進那台時，一律照 `remote-access`〈服務定義〉跑 `remote-access up browser <host>`，接上照下面〈同時接多台〉（一台也照它）。`up` 說那台還沒有 `chrome-agent` task 時，問使用者要不要建（建了會一直留在他那台），他說好再照服務卡〈獨立 profile〉那段建，再重跑 `up`。
 - **tailnet 外** → 照下面〈接插件〉跑 `--tunnel`，把輸出交給他。插件的 relay 由這支 script 自己開 tunnel，不走 `remote-access` 的 Funnel、quick tunnel。
 
 ## 只有你要守的
 
-- **9222、9377、1080 沒有驗證，只走 tailnet 內**（`remote-access`〈本機 port 總表〉）。開到 tailnet 外的只有插件的 relay，而且只經 `playwright-extension-attach --tunnel` 開。
+- **CDP（9222、`up browser` 挑的 port）、9377、1080 沒有驗證，只走 tailnet 內**（`remote-access`〈本機 port 總表〉）。開到 tailnet 外的只有插件的 relay，而且只經 `playwright-extension-attach --tunnel` 開。
 - **port 被佔照 `remote-access`〈本機 port 總表〉回報**，由使用者決定怎麼處理。例外：9222 上是使用者自己開 `-L`／`-R` 轉過來的獨立 profile（`/json/version` 不是 `HeadlessChrome`）時直接用它，不另開 headless。
 - **使用者的 Chrome 開新分頁再操作。** 接上他的獨立 profile 或插件後，用 `tab-new <網址>`；他正在看的分頁留給他。插件接上後一樣能開多個分頁（收在同一個分頁群組），用 `tab-list` 確認看得到。
 - **用完收。** 自己開的 headless、`show` 收掉；接使用者的 Chrome 用 `detach`（Chrome 和分頁留給他），tailnet 內再請他關 ssh；`up browser` 開的由你 `remote-access down browser <host>` 收。
+
+## 同時接多台
+
+`remote-access up browser <host>` 每台各挑一個本機 port（18000–18099），所以好幾台的獨立 profile 能同時接。session 名稱一律用那台的 Host（ssh config 的 Host），每個指令都帶 `-s=<host>`，結果就是那台的。每台照這幾步：
+
+1. `remote-access up browser <host>`，從它印的 `網址：http://127.0.0.1:<port>/json/version`（或 `已經起好：…`）拿 `<port>`。之後忘了就 `remote-access ps`，`browser <host>` 那行第四欄就是。
+2. `playwright-cli -s=<host> attach --cdp=http://127.0.0.1:<port>`。完成條件：`playwright-cli -s=<host> tab-list` 列得出那台的分頁。
+3. 開新分頁做事：`playwright-cli -s=<host> tab-new <網址>`，之後照 `playwright-cli` skill 操作，都帶 `-s=<host>`。
+4. 收：`playwright-cli -s=<host> detach`，再 `remote-access down browser <host>`。完成條件：`down` 印 `已收乾淨` 或 `本來就沒開`，那台的 Chrome 和分頁留給使用者。
+
+一台斷線只影響那個 session，其他台照常用。斷線那台的 playwright-cli 指令不會報錯，會一直卡住（2026-11-29 實測 `tab-list` 卡到 60 秒的外部逾時）：某台的指令卡住或逾時，先跑 `remote-access ps browser`，那台「沒通過」就 `timeout 30 playwright-cli -s=<host> detach`（detach 也可能卡住）再 `remote-access down browser <host>`，不重試同一個指令。那台回來後重跑第 1、2 步。
+
+**要 chrome-devtools MCP（效能、Lighthouse、heap snapshot、CSS 樣式）查某一台**：chrome-devtools MCP 寫死 `127.0.0.1:9222`，同時只接得到一台。先 `remote-access down browser <host>`（開著的轉發換不了 port），再 `remote-access up browser <host> --local-port 9222`，`/mcp` 重連 chrome-devtools。9222 被佔（這台的 headless、或另一台已經轉到 9222）時 `up` 報錯、說出是誰，照 `remote-access`〈本機 port 總表〉回報，不換 port。查完 `down`；要繼續用 playwright-cli 就重新 `up`（回到 auto 的 port）、重新 `attach`。
 
 ## 同一台 Windows
 

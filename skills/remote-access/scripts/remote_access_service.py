@@ -1,6 +1,6 @@
 """照 services.yaml 在別台起、收、查服務：up、down、ps。
 
-  remote-access up <服務> <host> [--create-task] [--key-env <變數>] [--dry-run]
+  remote-access up <服務> <host> [--create-task] [--key-env <變數>] [--local-port <port>] [--dry-run]
   remote-access down <服務> <host> [--dry-run]
   remote-access ps [<服務> [<host>]] [--key-env <變數>]
 
@@ -19,6 +19,7 @@ services.yaml 的 hosts.<host> 可以蓋掉個別 host 的欄位，例如客戶�
 up（forward 模式，services.yaml 的 hosts.<host> 設 mode: forward）：server 綁 127.0.0.1、不設 allowlist、
 不開 serve；agent 這台開 ssh ControlMaster，-L 把 local_port 轉到那台的 port，從 http://127.0.0.1:<local_port> 驗證。
 local_port 是 auto 時從 18000–18099 挑沒被佔、也沒記給別台的 port；寫死的 local_port 被別的程式佔著就報錯、說出是誰，不換 port。
+--local-port 這次 up 改用那個 port，被佔時一樣報錯（browser 要給 chrome-devtools MCP 時轉到 9222）。
 down 多做 ssh -O exit；轉發開著沒看 ssh -O check。
 ControlMaster 的 socket、每台挑到的 port 和用的 key 變數（<服務>-<host>.json）在 ~/.local/state/remote-access/。
 
@@ -104,10 +105,20 @@ def mcp_name(url):
     return next((name for name, s in servers.items() if (s or {}).get("url") == url), "")
 
 
+def svc_mcp(svc):
+    """services.yaml 寫死的 MCP 名稱。有 mcp_local_port 的（chrome-devtools 寫死 9222）只在轉到那個 port 時算數。"""
+    want = svc.get("mcp_local_port")
+    return svc.get("mcp") if want is None or want == svc.get("local_port") else ""
+
+
 def say_mcp(svc, url, key_env, host):
     # services.yaml 的 mcp 寫死名稱：stdio 的 MCP（chrome-devtools、remote-access mcp）在 mcp.yaml 沒有 url 可以對
-    name = svc.get("mcp") or mcp_name(url)
-    if name and "proxy" in svc:
+    name = svc_mcp(svc) or mcp_name(url)
+    if not name and svc.get("mcp_local_port"):
+        want = svc["mcp_local_port"]
+        say(f"{svc['mcp']} 只接 127.0.0.1:{want}，這個 port 沒有 MCP：直接連 http://127.0.0.1:{svc['local_port']}"
+            f"（要用 {svc['mcp']} 就 down 後 up 加 --local-port {want}）")
+    elif name and "proxy" in svc:
         say(f"MCP：{name}，工具帶 host: {host}（session 裡的 {name} 只有 list_hosts 時打 /mcp 重連一次，之後不用）")
     elif name:
         say(f"MCP：{name}" + (f"（key 用 {key_env}）" if key_env else "") + "，在 session 裡打 /mcp 重連")
@@ -427,10 +438,11 @@ def resolve(args):
     if svc["mode"] == "forward":
         if not svc.get("local_port"):
             die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 remote-access 的本機 port 總表）")
-        # auto：用 up 記下的；沒記過（還沒 up、或這版之前 up 的）先當 AUTO_PORTS 第一個，up 時再挑
         svc["auto_port"] = svc["local_port"] == "auto"
-        svc["local_port"] = int(saved(args.service, args.host).get("local_port") or AUTO_PORTS.start
-                                if svc["auto_port"] else svc["local_port"])
+        # up 時再決定的 port：auto 先當 AUTO_PORTS 第一個（up 時挑），寫死的就是那個
+        svc["want_port"] = AUTO_PORTS.start if svc["auto_port"] else int(svc["local_port"])
+        # 其他時候用 up 記下的（auto 挑到的、或 up --local-port 指定的），沒記過才用 want_port
+        svc["local_port"] = int(saved(args.service, args.host).get("local_port") or svc["want_port"])
     # shortcut: 只支援第一個 start 是 Windows 的 task；ssh 起法、依序嘗試等需要時再加
     task = next((s["task"] for s in svc.get("start", []) if "task" in s), None)
     if not task or not TASK_NAME_RE.fullmatch(task.get("name", "")):
@@ -526,8 +538,19 @@ def cmd_up(args):
         die(f"{key_env} 的 key 格式不對：至少 16 字元，只能英數和 ._~+/=-")
     forward = svc["mode"] == "forward"
     allow = []
-    if forward and svc["auto_port"] and not args.dry_run and not forward_alive(args.host, svc):
-        svc["local_port"] = pick_port(args.service, args.host, svc["local_port"])
+    if args.local_port is not None and not forward:
+        die(f"--local-port 只用在 forward 模式：{args.service} 在 {args.host} 是 {svc['mode']}")
+    if args.local_port is not None and not 0 < args.local_port < 65536:
+        die(f"--local-port 要是 1–65535：{args.local_port}")
+    # ssh -O check 只看這台的 socket，dry-run 也查
+    alive = forward and forward_alive(args.host, svc)
+    want = args.local_port if args.local_port is not None else None if svc.get("auto_port") else svc.get("want_port")
+    if alive and want not in (None, svc["local_port"]):
+        die(f"{args.service} 在 {args.host} 的轉發已經開在 {svc['local_port']}（要 {want}）：要換 port 先 down {args.service} {args.host} 再 up")
+    if forward and args.local_port is not None:
+        svc["local_port"] = args.local_port
+    elif forward and not alive and not args.dry_run:
+        svc["local_port"] = pick_port(args.service, args.host, svc["local_port"]) if svc["auto_port"] else svc["want_port"]
     if forward:
         url = f"http://127.0.0.1:{svc['local_port']}"
     else:
@@ -562,14 +585,17 @@ def cmd_up(args):
         die(f"{args.host} 的 {svc['port']} 被別的程式佔著（{state['listen'][len('other:'):]}）：請使用者處理，不自動換 port")
     if state.get("serve") == "other" and not forward:
         die(f"{args.host} 已經有別的 tailscale serve 設定：先在那台 tailscale serve status 看是誰在用")
-    forwarded = forward and forward_alive(args.host, svc)
+    forwarded = alive
     if forward and not forwarded:
         owner = port_owner(svc["local_port"])
         if owner:
             # 佔著的常是別台的 ssh -R：看不出是哪台，附上它回的 User-Agent（Windows／Linux、HeadlessChrome）
             ua = svc["verify"].get("same_as_host") and local_json(f"http://127.0.0.1:{svc['local_port']}{path}").get("User-Agent")
+            mine = [f"{s} {h}" for s, h in recorded() if (s, h) != (args.service, args.host)
+                    and saved(s, h).get("local_port") == svc["local_port"]
+                    and forward_alive(h, {"name": s})]
             die(f"這台的 {svc['local_port']} 被別的程式佔著（{owner}" + (f"；它回的 User-Agent：{printable(ua)}" if ua else "")
-                + "）：請使用者處理，不自動換 port")
+                + (f"；記錄裡是 up {mine[0]} 的轉發" if mine else "") + "）：請使用者處理，不自動換 port")
     running_there = state.get("listen") == "ours" or state.get("serve") == "ours"
     # keep_running 的服務（browser）在那台開著、這台還沒轉發是常態（使用者自己開的 Chrome），不用收掉重起
     if forwarded or (running_there and not (forward and svc["keep_running"])):
@@ -583,6 +609,10 @@ def cmd_up(args):
             cannot_compare(args, svc, key_env)
         say("上一輪起的沒通過驗證，收掉重起")
         stop(args.host, svc)
+        if forward and svc["auto_port"] and args.local_port is None:
+            # 記下的 port 可能是舊版留的、或已經給別台：重挑，不然會跳過 port_owner 的檢查
+            svc["local_port"] = pick_port(args.service, args.host, svc["local_port"])
+            url = f"http://127.0.0.1:{svc['local_port']}"
     # 那台已經在聽（使用者開著的 Chrome）：不叫 task，叫了會在他桌面多彈一個視窗
     already_listening = forward and svc["keep_running"] and state.get("listen") == "ours"
     if not keyed and not already_listening:
@@ -737,7 +767,7 @@ def ps_rows(service=None, host=None, key_env=None):
     rows = []
     for name, h, svc, base, note in running(service, host):
         url = base + svc["verify"].get("path", "/")
-        rows.append((name, h, svc["mode"], url, svc.get("mcp") or mcp_name(url) or "-",
+        rows.append((name, h, svc["mode"], url, svc_mcp(svc) or mcp_name(url) or "-",
                      f"{note}（重跑 up，不用了就 down）" if note else
                      # up 時用 --key-env 的機器照記下的變數驗
                      ps_verify(h, svc, base, key_env or saved(name, h).get("key_env"))))
@@ -779,6 +809,8 @@ def main(argv, prog):
         parser.add_argument("--create-task", action="store_true",
                             help="那台還沒有常駐 task 時建一個（會一直留著，先問使用者）")
         parser.add_argument("--key-env", help="改從這個環境變數讀 key（預設看 services.yaml 的 key.env）")
+        parser.add_argument("--local-port", type=int,
+                            help="forward 模式這次改轉到這台的這個 port（例如 browser 給 chrome-devtools MCP 用 9222）；被佔就報錯，不換")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)
     (cmd_up if cmd == "up" else cmd_down)(args)

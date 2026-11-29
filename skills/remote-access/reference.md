@@ -19,7 +19,8 @@
 | `還沒有常駐 task` | 照 SKILL.md〈服務定義〉第 1 步問，說好再加 `--create-task` |
 | `task 由服務的 skill 建` | 沒有 key 的服務（browser）不建 task。照服務的 skill 問使用者、建好再跑 `up` |
 | `18000–18099 都被佔了` | `local_port: auto` 挑不到 port。用 `ss -ltnp` 看是誰佔著，回報使用者；要用別的 port 就在 `hosts.<host>` 寫死 `local_port` |
-| `被別的程式佔著` | 照[本機 port 總表](SKILL.md#本機-port-總表)回報，不換 port、不停別人的程式。browser 會附上佔著的那支 Chrome 回的 User-Agent（常是別台的 `ssh -R`），一起回報 |
+| `被別的程式佔著` | 照[本機 port 總表](SKILL.md#本機-port-總表)回報，不換 port、不停別人的程式。browser 會附上佔著的那支 Chrome 回的 User-Agent（常是別台的 `ssh -R`、或這台的 headless），一起回報；佔著的是這台 `up` 過的另一台時印 `記錄裡是 up <服務> <host> 的轉發`，要換就先 `down` 那台 |
+| `轉發已經開在 <port>` | 同一台的轉發開在別的 port，`--local-port` 換不過去。先 `down` 再 `up --local-port` |
 | `接到的不是 <host> 那支` | 轉發開了，但這台 `local_port` 接到的跟那台自己的 `same_as_host` 欄位不一樣，也就是接到別支 Chrome。轉發已收掉；把印出的 User-Agent 回報使用者，不換 port |
 | `比對不了` | 那台查不到自己的值（ssh 斷、逾時），不代表接錯。轉發留著；確認 `ssh <host>` 正常後重跑 `up`，不用了就 `down` |
 | `開著但沒開 9222` | 那台 `chrome-agent` profile 的 Chrome 開著但沒帶 debug port，`schtasks /run` 會被轉給它。請使用者關掉那個視窗再 `up` |

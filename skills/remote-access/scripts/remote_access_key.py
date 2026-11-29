@@ -118,7 +118,7 @@ def cmd_rotate(args):
     failed = []
     for name, host in machines:
         try:
-            cmd_up(SimpleNamespace(service=name, host=host, key_env=args.key_env, create_task=False, dry_run=False))
+            cmd_up(SimpleNamespace(service=name, host=host, key_env=args.key_env, create_task=False, dry_run=False, local_port=None))
         except SystemExit as e:
             if e.code:
                 failed.append((name, host))

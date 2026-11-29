@@ -31,6 +31,6 @@
 ## Consequences
 
 - 工具清單是「上游工具 + `host` 參數 + `list_hosts`」。所有機器都關著時用上次的快取（agent 這台的 `~/.local/state/remote-access/`）；連快取都沒有時只有 `list_hosts`，第一次 `up` 後在 session 裡重連一次 MCP。
-- 好幾台都走 forward 時，`up` 從 18000–18099 自動挑本機 port（#141 留下的 `local: auto`）。browser 的 9222 照舊寫死，不受影響。
+- 好幾台都走 forward 時，`up` 從 18000–18099 自動挑本機 port（#141 留下的 `local: auto`）。browser 後來也改用它，見 [ADR 0002](0002-browser-multi-host-uses-playwright-cli-sessions.md)。
 - `remote-access mcp` 用 Python 官方 `mcp` SDK（版本釘死），經 `uv run --with` 帶依賴，所以 agent 機器要有 uv（dotfiles 勾 agent-config 時會裝）。
-- 之後：browser 也走這條（每台起一個 chrome-devtools-mcp 再轉發）。另外，remote-access 本身查過有沒有在造輪子：起 Interactive task、tailscale serve、`ssh -L`／ProxyJump、驗證、`ps`，都沒有現成工具能一次做完。只有 IP allowlist 跟 Tailscale grants 重疊，之後可以評估改用 grants。
+- browser 不走這條（原本打算每台起一個 chrome-devtools-mcp 再轉發），改成 playwright-cli 每台一個 session，見 [ADR 0002](0002-browser-multi-host-uses-playwright-cli-sessions.md)。另外，remote-access 本身查過有沒有在造輪子：起 Interactive task、tailscale serve、`ssh -L`／ProxyJump、驗證、`ps`，都沒有現成工具能一次做完。只有 IP allowlist 跟 Tailscale grants 重疊，之後可以評估改用 grants。
