@@ -35,7 +35,7 @@ description: 接瀏覽器：自己的 headless、使用者的獨立 profile（�
 3. 開新分頁做事：`playwright-cli -s=<host> tab-new <網址>`，之後照 `playwright-cli` skill 操作，都帶 `-s=<host>`。
 4. 收：`playwright-cli -s=<host> detach`，再 `remote-access down browser <host>`。完成條件：`down` 印 `已收乾淨` 或 `本來就沒開`，那台的 Chrome 和分頁留給使用者。
 
-一台斷線（`ps` 列 `ssh 連不上`、指令回錯誤）只影響那個 session，其他台照常用；那台回來後重跑第 1、2 步。
+一台斷線只影響那個 session，其他台照常用。斷線那台的 playwright-cli 指令不會報錯，會一直卡住（2026-11-29 實測 `tab-list` 卡到 60 秒的外部逾時）：某台的指令卡住或逾時，先跑 `remote-access ps browser`，那台「沒通過」就 `timeout 30 playwright-cli -s=<host> detach`（detach 也可能卡住）再 `remote-access down browser <host>`，不重試同一個指令。那台回來後重跑第 1、2 步。
 
 **要 chrome-devtools MCP（效能、Lighthouse、heap snapshot、CSS 樣式）查某一台**：chrome-devtools MCP 寫死 `127.0.0.1:9222`，同時只接得到一台。先 `remote-access down browser <host>`（開著的轉發換不了 port），再 `remote-access up browser <host> --local-port 9222`，`/mcp` 重連 chrome-devtools。9222 被佔（這台的 headless、或另一台已經轉到 9222）時 `up` 報錯、說出是誰，照 `remote-access`〈本機 port 總表〉回報，不換 port。查完 `down`；要繼續用 playwright-cli 就重新 `up`（回到 auto 的 port）、重新 `attach`。
 
