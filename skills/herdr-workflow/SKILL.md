@@ -1,12 +1,13 @@
 ---
 name: herdr-workflow
-description: herdr 的個人用法：要跑改到工作目錄以外、跑很久或要人親手做的指令時，開 herdr workspace 跑給人看；開或收 git worktree（EnterWorktree、git worktree add、平行改碼），決定子分支要不要 push；起或重起 Windows 主機的 herdr server。
+description: herdr 的個人用法：要跑改到工作目錄以外、跑很久或要人親手做的指令；開或收 git worktree（EnterWorktree、git worktree add、平行改碼），決定子分支要不要 push；起或重起 Windows 主機的 herdr server。
 ---
 
 # herdr 的個人用法
 
 官方 `herdr` skill 管 CLI 怎麼用；這份只寫使用者的偏好和實際踩過的雷。
-官方寫的 "Use only when the user explicitly mentions Herdr" 和 "Do not create a workspace… unless the user explicitly requests that topology" 在這裡已經滿足：使用者明確要求 **HITL 操作**一律在 herdr、有標籤的 workspace 裡跑，不用每次再提。
+動手前先載入官方 `herdr` skill：它的 description 寫只在使用者提到 Herdr 時才用，不會自己觸發。
+對別台（`--machine`）開 workspace 時，官方的 "Do not create a workspace… unless the user explicitly requests that topology" 已經滿足：使用者明確要求別台的 **HITL 操作**在那台有標籤的 workspace 裡跑。
 
 - 要跑 **HITL 操作**：判準和做法讀 [hitl.md](hitl.md)。
 - Windows 已配置主機的 herdr server：要在 pane 裡操作桌面（GUI、截圖）、桌面 terminal 連 herdr 回「存取被拒」、要起或重起 server：讀 [server.md](server.md)。
@@ -21,7 +22,7 @@ description: herdr 的個人用法：要跑改到工作目錄以外、跑很久�
 `HERDR_ENV=1` 時由 herdr 開，再進去：
 
 ```
-herdr worktree create --cwd <repo> --branch <name> --base <ref> --no-focus   # 回傳 .worktree.path
+herdr worktree create --cwd <repo> --branch <name> --base <ref> --label <name> --no-focus   # 回傳 .worktree.path
 EnterWorktree --path <那個 path>
 ```
 
@@ -36,7 +37,8 @@ git hook、lint、formatter 的 plugin 都載不到。repo 有 lockfile 就照�
 - 若 sandbox 或檔案權限阻擋預設位置，先回報被拒的路徑與錯誤，再處理權限；不得自行改放 `~/code` 或其他位置。
 - 改用非預設位置前，先說明原因與完整目標路徑，取得使用者對該位置的明確同意後才加 `--path`。本次對話已取得的同意可沿用；同意開 worktree 不等於同意改位置。
 - Claude Code 進了一個 worktree 之後，`EnterWorktree --path` 只認 `<repo>/.claude/worktrees/` 底下的，
-  換不到第二個 herdr worktree。要換基底就在**現在這個** worktree 裡 `git switch`。
+  換不到第二個 herdr worktree。要換基底就在**現在這個** worktree 裡 `git switch`，
+  再 `herdr workspace rename <id> <新分支名>`，側欄標籤才對得上分支。
 - `EnterWorktree` 不接受 session 啟動目錄以外的 repo（例如從 `~/code` 開、要改 `~/.config/skillshare`）。
   這時不進去，直接用 herdr 回傳的絕對路徑讀寫檔、在那裡跑 git。
 
@@ -45,7 +47,11 @@ git hook、lint、formatter 的 plugin 都載不到。repo 有 lockfile 就照�
 ## Worktree：什麼時候收
 
 合併完、在**目標分支那份 checkout** 上驗過、確定不用回去改，就 `herdr worktree remove --workspace <id>`。
-一做完就收，worktree 和分支才不會越積越多。
+merge 常在 agent 結束後才發生，所以靠盤點收：使用者說「收一下」時，逐個 worktree 照這三條判：
+
+- PR 已 merged、worktree 乾淨、pane 裡沒 agent：直接 `herdr worktree remove`。
+- 還有 agent 在跑、或有未提交改動：列出來問使用者。
+- 本機專用、沒推上 remote 的分支（例如 `local/*`，ahead 多個 commit 又沒 PR）：一律留著，在回報裡標出來。
 
 收掉不會弄丟東西：分支 ref 住在主 checkout 的 `.git/refs/heads/`，`worktree remove` 不刪分支也不刪 commit。
 本機分支另外刪：一般 merge 用 `git branch -d`；squash merge 後 `-d` 認不出已合併，先確認
