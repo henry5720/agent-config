@@ -7,7 +7,7 @@ description: herdr 的個人用法：要跑改到工作目錄以外、跑很久�
 
 官方 `herdr` skill 管 CLI 怎麼用；這份只寫使用者的偏好和實際踩過的雷。
 動手前先載入官方 `herdr` skill：它的 description 寫只在使用者提到 Herdr 時才用，不會自己觸發。
-對別台（`--machine`）開 workspace 時，官方的 "Do not create a workspace… unless the user explicitly requests that topology" 已經滿足：使用者明確要求別台的 **HITL 操作**在那台有標籤的 workspace 裡跑。
+官方的 "Do not create a workspace, tab, worktree… unless the user explicitly requests that topology" 在兩處已經滿足：照下面開 worktree，和別台（`--machine`）的 **HITL 操作**在那台開有標籤的 workspace。
 
 - 要跑 **HITL 操作**：判準和做法讀 [hitl.md](hitl.md)。
 - Windows 已配置主機的 herdr server：要在 pane 裡操作桌面（GUI、截圖）、桌面 terminal 連 herdr 回「存取被拒」、要起或重起 server：讀 [server.md](server.md)。
@@ -46,10 +46,9 @@ git hook、lint、formatter 的 plugin 都載不到。repo 有 lockfile 就照�
 
 ## Worktree：什麼時候收
 
-合併完、在**目標分支那份 checkout** 上驗過、確定不用回去改，就 `herdr worktree remove --workspace <id>`。
 merge 常在 agent 結束後才發生，所以靠盤點收：使用者說「收一下」時，逐個 worktree 照這三條判：
 
-- PR 已 merged、worktree 乾淨、pane 裡沒 agent：直接 `herdr worktree remove`。
+- PR 已 merged、worktree 乾淨、pane 裡沒 agent：直接 `herdr worktree remove --workspace <id>`。
 - 還有 agent 在跑、或有未提交改動：列出來問使用者。
 - 本機專用、沒推上 remote 的分支（例如 `local/*`，ahead 多個 commit 又沒 PR）：一律留著，在回報裡標出來。
 

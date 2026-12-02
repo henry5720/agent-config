@@ -9,7 +9,7 @@
 
 ## 開在哪
 
-- 別台（`--machine`）：`--current` 認不出別台的 pane，沒有「旁邊」可言。一個任務在那台開**一個**有標籤的 workspace，側欄找得到；同一個任務要平行跑就在裡面開 tab：
+- 別台（`--machine`）：`--current` 認不出別台的 pane，無法在自己旁邊開。一個任務在那台開**一個**有標籤的 workspace，側欄找得到；同一個任務要平行跑就在裡面開 tab：
   ```
   herdr --machine <label> workspace create --label <任務名> --no-focus   # 回傳 .result.root_pane
   ```
@@ -41,5 +41,5 @@ PowerShell 的指令避免巢狀雙引號，否則會卡在 `∙` 續行提示�
 
 ## 收
 
-- 跑完就結束的指令（apply、e2e、dry-run）：成功且沒要人看的，自己 `pane close`（別台就 `workspace close` 那個 workspace）；失敗或要人看的留著，回報時列 pane id。
+- 跑完就結束的指令（apply、e2e、dry-run）：成功且沒要人看的，`pane close` 自己開的那個 pane（別台就 `workspace close` 自己開的那個 workspace）；失敗或要人看的留著，回報時列 pane id。
 - 一直跑的程序（dev server、watcher）：留著，回報時列 pane id，等使用者說再關。
