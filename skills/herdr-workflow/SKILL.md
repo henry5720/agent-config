@@ -15,7 +15,7 @@ description: herdr（TUI）和 herdr-core（hc）的個人用法：要跑改到�
 |---|---|---|
 | `HERDR_ENV=1` | herdr TUI 的 pane | 這份往下全部 |
 | 沒有 `HERDR_ENV`、有 `HC_TERMINAL_ID` | herdr-core 的 terminal | [core.md](core.md)，這份只引用 worktree 的共通規則 |
-| 都沒有 | 一般 shell | worktree 用內建的 `EnterWorktree` |
+| 都沒有 | 一般 shell | worktree 用內建的 `EnterWorktree`（開在 `<repo>/.claude/worktrees/`） |
 
 ## herdr TUI
 
@@ -54,8 +54,6 @@ git hook、lint、formatter 的 plugin 都載不到。repo 有 lockfile 就照�
   再 `herdr workspace rename <id> <新分支名>`，側欄標籤才對得上分支。
 - `EnterWorktree` 不接受 session 啟動目錄以外的 repo（例如從 `~/code` 開、要改 `~/.config/skillshare`）。
   這時不進去，直接用 herdr 回傳的絕對路徑讀寫檔、在那裡跑 git。
-
-兩個環境變數都沒有時用內建的 `EnterWorktree`，它開在 `<repo>/.claude/worktrees/`。
 
 ## Worktree：什麼時候收
 

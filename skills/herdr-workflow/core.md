@@ -1,7 +1,6 @@
 # 在 herdr-core 的 terminal 裡
 
-使用者從手機、tablet 的 Herdr app 開的 session 跑在 herdr-core（CLI 是 `hc`），沒有 `herdr` server 可用：
-`herdr worktree`、`herdr pane`、`herdr workspace` 都接不到。判斷方式和分流寫在 [SKILL.md](SKILL.md)〈先看環境〉。
+這裡沒有 `herdr` server，`herdr worktree`、`herdr pane`、`herdr workspace` 都接不到，一律改用 `hc` 和 `git`。
 
 `hc` 的用法以本機版本為準：先跑 `hc --skill` 讀手冊，再用 `hc <command> --help` 查參數。
 這台的 agent 呼叫不到 `herdr-app`（開 space、tab 的 CLI 裝在使用者的桌面），版面交給使用者在 app 裡排。
