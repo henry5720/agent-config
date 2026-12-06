@@ -1,11 +1,24 @@
 ---
 name: herdr-workflow
-description: herdr 的個人用法：要跑改到工作目錄以外、跑很久或要人親手做的指令；開或收 git worktree（EnterWorktree、git worktree add、平行改碼），決定子分支要不要 push；起或重起 Windows 主機的 herdr server。
+description: herdr（TUI）和 herdr-core（hc）的個人用法：要跑改到工作目錄以外、跑很久或要人親手做的指令；開或收 git worktree（EnterWorktree、git worktree add、平行改碼），決定子分支要不要 push；起或重起 Windows 主機的 herdr server。
 ---
 
 # herdr 的個人用法
 
 官方 `herdr` skill 管 CLI 怎麼用；這份只寫使用者的偏好和實際踩過的雷。
+
+## 先看環境
+
+使用者在電腦用 herdr TUI，在手機、tablet 用 Herdr app（跑在 herdr-core 上），兩邊的 terminal 互不相通：
+
+| 環境變數 | 環境 | 照哪份 |
+|---|---|---|
+| `HERDR_ENV=1` | herdr TUI 的 pane | 這份往下全部 |
+| 沒有 `HERDR_ENV`、有 `HC_TERMINAL_ID` | herdr-core 的 terminal | [core.md](core.md)，這份只引用 worktree 的共通規則 |
+| 都沒有 | 一般 shell | worktree 用內建的 `EnterWorktree` |
+
+## herdr TUI
+
 動手前先載入官方 `herdr` skill：它的 description 寫只在使用者提到 Herdr 時才用，不會自己觸發。
 官方的 "Do not create a workspace, tab, worktree… unless the user explicitly requests that topology" 在兩處已經滿足：照下面開 worktree，和別台（`--machine`）的 **HITL 操作**在那台開有標籤的 workspace。
 
@@ -42,7 +55,7 @@ git hook、lint、formatter 的 plugin 都載不到。repo 有 lockfile 就照�
 - `EnterWorktree` 不接受 session 啟動目錄以外的 repo（例如從 `~/code` 開、要改 `~/.config/skillshare`）。
   這時不進去，直接用 herdr 回傳的絕對路徑讀寫檔、在那裡跑 git。
 
-沒有 herdr 就用內建的 `EnterWorktree`，它開在 `<repo>/.claude/worktrees/`。
+兩個環境變數都沒有時用內建的 `EnterWorktree`，它開在 `<repo>/.claude/worktrees/`。
 
 ## Worktree：什麼時候收
 
