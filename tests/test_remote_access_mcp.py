@@ -256,11 +256,24 @@ class McpTest(ServeFixture):
 
     def test_wrong_key_fails_that_call(self):
         self.fake_up("box")
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "another-key-0123456789"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", "another-key-0123456789")
         result = self.call("whoami", host="box")
         self.assertTrue(result.is_error)
         self.assertIn("box（forward）呼叫 whoami 失敗：Server returned an error response", self.text(result))
         self.assertIn("key 不對也會這樣", self.text(result))
+
+    def test_key_is_read_from_auth_env_not_env(self):
+        # rotate 後 session 環境變數還是舊 key（fixture 放的錯值），auth.env 已經是新的
+        self.fake_up("box")
+        self.assertEqual(self.text(self.call("whoami", host="box")), "box")
+
+    def test_no_key_in_auth_env_says_so(self):
+        self.fake_up("box")
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
+        self.env["WINDOWS_MCP_AUTH_KEY"] = SERVE_KEY  # 環境變數有對的也不用
+        result = self.call("whoami", host="box")
+        self.assertTrue(result.is_error)
+        self.assertIn("auth.env 沒有 WINDOWS_MCP_AUTH_KEY", self.text(result))
 
     def test_tool_list_uses_cache_when_nothing_is_up(self):
         names = lambda: sorted(t.name for t in self.mcp(lambda c: c.list_tools()).tools)

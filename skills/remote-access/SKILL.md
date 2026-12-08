@@ -55,8 +55,8 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
    forward 的轉發已經開著時要換 port（例如 browser 改轉到 9222），先 `down` 再 `up --local-port <port>`。
 4. **收**：`remote-access down <服務> <host>`。
    完成條件：印 `已收乾淨` 或 `本來就沒開`。
-5. **換 key**：`remote-access key init` 第一次產生，`remote-access key rotate` 換新並重起已接上的機器；兩個都要重開 session 才讀得到。
-   完成條件：`rotate` 沒有印 `這幾台沒同步到`；有的話照它印的 `up` 在新 session 重跑。
+5. **換 key**：`remote-access key init` 第一次產生，`remote-access key rotate` 換新並重起已接上的機器。`up`、`ps`、MCP 每次都從 auth.env 讀，`init`、`rotate` 完都不用重開 session。
+   完成條件：`rotate` 沒有印 `這幾台沒同步到`；有的話照它印的 `up` 重跑。
 
 `up` 失敗時已經收掉起了一半的東西，照 [reference.md〈`up` 的錯誤訊息〉](reference.md#up-的錯誤訊息) 處理。
 

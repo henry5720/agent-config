@@ -828,8 +828,18 @@ class ServeFixture(unittest.TestCase):
             "FAKE_STATE": str(self.base),
             "REMOTE_ACCESS_MCP_FILE": str(self.mcp_file),
             "EXPOSE_PORT_PROBE_INTERVAL": "0",
-            "WINDOWS_MCP_AUTH_KEY": SERVE_KEY,
+            "WINDOWS_MCP_AUTH_KEY": "env-key-is-ignored-0123",  # 不讀環境變數：放錯的值
         }
+        self.set_key("WINDOWS_MCP_AUTH_KEY", SERVE_KEY)
+
+    def set_key(self, name, value):
+        """改 HOME 底下 auth.env 裡 name 那行；value=None 刪掉。"""
+        path = Path(self.env["HOME"]) / ".config" / "windows-mcp" / "auth.env"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = [l for l in (path.read_text().splitlines() if path.exists() else []) if not l.startswith(f"export {name}=")]
+        if value is not None:
+            lines.append(f"export {name}='{value}'")
+        path.write_text("".join(l + "\n" for l in lines))
 
     def ps_rows(self, *args):
         code, out = self.run_cli([*PS, *args])
@@ -954,17 +964,18 @@ class ServeTest(ServeFixture):
 
     def test_up_restarts_when_running_server_has_another_key(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "rotated-key-9876543210"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", "rotated-key-9876543210")
         code, out = self.run_cli([*UP, "windows-mcp", "box"])
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read("config"), "rotated-key-9876543210")
 
     def test_up_reads_key_from_key_env(self):
-        self.env.pop("WINDOWS_MCP_AUTH_KEY")
-        self.env["CLIENT_KEY"] = "client-key-0123456789"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
+        self.set_key("CLIENT_KEY", "client-key-0123456789")
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
         self.assertEqual(code, 1, out)
-        self.assertIn("WINDOWS_MCP_AUTH_KEY", out)
+        self.assertIn("auth.env 沒有 WINDOWS_MCP_AUTH_KEY", out)
+        self.assertIn("remote-access key init", out)
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task", "--key-env", "CLIENT_KEY"])
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read("config"), "client-key-0123456789")
@@ -1159,21 +1170,21 @@ class ServeTest(ServeFixture):
 
     def test_ps_without_key_still_lists_but_says_not_verified(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
-        self.env.pop("WINDOWS_MCP_AUTH_KEY")
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
         rows, out = self.ps_rows()
-        self.assertEqual(rows[0][-2:], ["沒驗證（WINDOWS_MCP_AUTH_KEY", "沒設）"], out)
+        self.assertEqual(rows[0][-3:], ["沒驗證（auth.env", "沒有", "WINDOWS_MCP_AUTH_KEY）"], out)
 
     def test_ps_reports_failed_verification_without_touching_host(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "rotated-key-9876543210"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", "rotated-key-9876543210")
         rows, out = self.ps_rows()
         self.assertEqual(rows[0][-1], "沒通過", out)
         self.assertEqual(self.read("config"), SERVE_KEY)
         self.assertEqual(self.read("scripts").count("# remote-access:start"), 1)
 
     def test_ps_verifies_with_key_env(self):
-        self.env.pop("WINDOWS_MCP_AUTH_KEY")
-        self.env["CLIENT_KEY"] = "client-key-0123456789"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
+        self.set_key("CLIENT_KEY", "client-key-0123456789")
         self.run_cli([*UP, "windows-mcp", "box", "--create-task", "--key-env", "CLIENT_KEY"])
         rows, out = self.ps_rows("--key-env", "CLIENT_KEY")
         self.assertEqual(rows[0][-1], "通過", out)
@@ -1317,7 +1328,7 @@ class BrowserTest(ServeFixture):
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
-        del self.env["WINDOWS_MCP_AUTH_KEY"]  # browser 不用 key
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)  # browser 不用 key
         (self.state / "task").write_text("")
         (self.state / "cdp-id").write_text(self.CDP_ID)
 
@@ -1456,7 +1467,7 @@ class BrowserMultiHostTest(ServeFixture):
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
-        del self.env["WINDOWS_MCP_AUTH_KEY"]
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
         for host, cdp in (("box", "box-1111"), ("laptop", "laptop-3333")):
             st = self.base / host
             st.mkdir(exist_ok=True)
@@ -1562,7 +1573,7 @@ class BrowserMultiHostTest(ServeFixture):
         self.assertIn("1–65535", out)
 
     def test_local_port_only_for_forward(self):
-        self.env["WINDOWS_MCP_AUTH_KEY"] = SERVE_KEY
+        self.set_key("WINDOWS_MCP_AUTH_KEY", SERVE_KEY)
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--local-port", "18050"])
         self.assertEqual(code, 1, out)
         self.assertIn("--local-port 只用在 forward", out)
@@ -1579,6 +1590,8 @@ class KeyTest(ServeFixture):
     def setUp(self):
         super().setUp()
         self.auth_env = Path(self.env["HOME"]) / ".config" / "windows-mcp" / "auth.env"
+        self.auth_env.unlink()  # key init 從沒有 auth.env（和它的資料夾）開始
+        self.auth_env.parent.rmdir()
         # 只有 box 是 Windows；其他 host 的 ssh 連不上
         self.env["FAKE_ONLY_HOST"] = "box"
 
@@ -1594,7 +1607,7 @@ class KeyTest(ServeFixture):
         self.assertEqual(self.auth_env.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.auth_env.parent.stat().st_mode & 0o777, 0o700)
         self.assertNotIn(key, out)
-        self.assertIn("重開 session", out)
+        self.assertIn("不用重開 session", out)
 
     def test_init_does_not_overwrite_without_force(self):
         self.run_cli([*KEY_CMD, "init"])
@@ -1631,10 +1644,17 @@ class KeyTest(ServeFixture):
 
     def up_with_saved_key(self, name="WINDOWS_MCP_AUTH_KEY"):
         self.run_cli([*KEY_CMD, "init", "--key-env", name])
-        self.env[name] = self.saved(name)
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task", "--key-env", name])
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read("config"), self.saved(name))
+
+    def test_up_ignores_stale_env_key(self):
+        # session 環境變數是 rotate 前的舊 key，auth.env 已經換新
+        self.run_cli([*KEY_CMD, "init"])
+        self.env["WINDOWS_MCP_AUTH_KEY"] = "stale-key-0123456789"
+        code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read("config"), self.saved())
 
     def test_rotate_saves_new_key_and_syncs_connected_machines(self):
         self.up_with_saved_key()
@@ -1645,7 +1665,7 @@ class KeyTest(ServeFixture):
         self.assertNotEqual(new, old)
         self.assertEqual(self.read("config"), new)
         self.assertIn("box", out)
-        self.assertIn("重開 session", out)
+        self.assertIn("不用重開 session", out)
         self.assertEqual(self.auth_env.stat().st_mode & 0o777, 0o600)
         for where in (out, self.read("calls"), self.read("scripts")):
             self.assertNotIn(new, where)
@@ -1663,7 +1683,6 @@ class KeyTest(ServeFixture):
                 new = self.saved()
                 self.assertNotEqual(new, old)
                 self.assertEqual(self.read("config"), new)
-                self.env["WINDOWS_MCP_AUTH_KEY"] = new
 
     def test_rotate_leaves_machines_using_another_key_alone(self):
         self.up_with_saved_key("CLIENT_KEY")
