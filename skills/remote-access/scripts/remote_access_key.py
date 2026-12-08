@@ -13,36 +13,16 @@ rotate：懷疑外洩時換一把：先存新 key，再把已接上、而且用�
 key 一律由這支產生，不接受從參數輸入，也不印出來。所以 init、rotate 完都不用重開 session。
 """
 import argparse
-import os
-import re
 import secrets
 import sys
 from types import SimpleNamespace
 
+from remote_access_auth_env import auth_env_path, read_lines, save_key, saved_key, var_re
 from remote_access_common import say, verify
-from remote_access_service import ENV_NAME_RE, auth_env_path, cmd_up, die, read_lines, running, saved_key, verify_check
+from remote_access_service import ENV_NAME_RE, cmd_up, die, export_key, running, verify_check
 
 # shortcut: auth.env 和預設變數是 windows-mcp 的；別的服務也要 key 時改成照 services.yaml 的 key.env 分檔
 DEFAULT_KEY_ENV = "WINDOWS_MCP_AUTH_KEY"
-
-
-def var_re(name):
-    return re.compile(rf"^\s*(export\s+)?{name}=")
-
-
-def save_key(path, lines, name, key):
-    """把 name 那行換成新 key（沒有就加在最後），其他行照留。先寫暫存檔再 rename，不會寫到一半。"""
-    line = f"export {name}='{key}'"
-    out = [line if var_re(name).match(l) else l for l in lines]
-    if line not in out:
-        out.append(line)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write("\n".join(out) + "\n")
-    os.replace(tmp, path)
 
 
 def new_key():
@@ -56,7 +36,7 @@ def connected_machines(key_env, key):
     那台在跑我們的服務、而且這把 key 驗證得過才算，用別把 key 的機器不算。
     """
     found = []
-    os.environ[key_env] = key
+    export_key(key_env, key)
     for name, host, svc, base, note in running():
         if "key" not in svc:  # 沒有 key 的服務（browser）不用同步
             continue

@@ -1172,7 +1172,7 @@ class ServeTest(ServeFixture):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
         self.set_key("WINDOWS_MCP_AUTH_KEY", None)
         rows, out = self.ps_rows()
-        self.assertEqual(rows[0][-2:], ["沒驗證（WINDOWS_MCP_AUTH_KEY", "沒設）"], out)
+        self.assertEqual(rows[0][-3:], ["沒驗證（auth.env", "沒有", "WINDOWS_MCP_AUTH_KEY）"], out)
 
     def test_ps_reports_failed_verification_without_touching_host(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])

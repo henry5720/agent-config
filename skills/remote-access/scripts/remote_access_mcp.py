@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 
 import remote_access_service as ras
+from remote_access_auth_env import auth_env_path, load_key
 
 REQUIREMENTS = ["mcp==2.3.0", "PyYAML==6.0.2"]
 SKILLS_DIR = Path(__file__).resolve().parents[2]
@@ -303,9 +304,9 @@ async def serve(proxy):
                     scope.cancel()
                 raise
         key_env = target["key_env"]
-        key = key_env and ras.load_key(key_env)
+        key = key_env and load_key(key_env)
         if key_env and not key:
-            raise ToolError(f"{ras.auth_env_path()} 沒有 {key_env}：agent 這台跑 remote-access key init 後再呼叫一次")
+            raise ToolError(f"{auth_env_path()} 沒有 {key_env}：agent 這台跑 remote-access key init 後再呼叫一次")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         async with create_mcp_http_client(headers=headers) as http, \
                 Client(streamable_http_client(target["url"], http_client=http, max_sse_event_size=MAX_SSE_EVENT),
