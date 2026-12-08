@@ -256,37 +256,24 @@ class McpTest(ServeFixture):
 
     def test_wrong_key_fails_that_call(self):
         self.fake_up("box")
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "another-key-0123456789"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", "another-key-0123456789")
         result = self.call("whoami", host="box")
         self.assertTrue(result.is_error)
         self.assertIn("box（forward）呼叫 whoami 失敗：Server returned an error response", self.text(result))
         self.assertIn("key 不對也會這樣", self.text(result))
 
-    def write_auth_env(self, key):
-        path = Path(self.env["HOME"]) / ".config" / "windows-mcp" / "auth.env"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"export WINDOWS_MCP_AUTH_KEY='{key}'\n")
-
-    def test_key_falls_back_to_auth_env_when_env_has_none(self):
-        # session 在 key init 之前開的：環境變數沒有 key，auth.env 有
+    def test_key_is_read_from_auth_env_not_env(self):
+        # rotate 後 session 環境變數還是舊 key（fixture 放的錯值），auth.env 已經是新的
         self.fake_up("box")
-        del self.env["WINDOWS_MCP_AUTH_KEY"]
-        self.write_auth_env(SERVE_KEY)
         self.assertEqual(self.text(self.call("whoami", host="box")), "box")
 
-    def test_auth_env_wins_over_env(self):
-        # rotate 後 session 環境變數還是舊 key，auth.env 已經是新的
+    def test_no_key_in_auth_env_says_so(self):
         self.fake_up("box")
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "old-key-0123456789"
-        self.write_auth_env(SERVE_KEY)
-        self.assertEqual(self.text(self.call("whoami", host="box")), "box")
-
-    def test_no_key_anywhere_says_both_places(self):
-        self.fake_up("box")
-        del self.env["WINDOWS_MCP_AUTH_KEY"]
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
+        self.env["WINDOWS_MCP_AUTH_KEY"] = SERVE_KEY  # 環境變數有對的也不用
         result = self.call("whoami", host="box")
         self.assertTrue(result.is_error)
-        self.assertIn("auth.env 和環境變數都沒有 WINDOWS_MCP_AUTH_KEY", self.text(result))
+        self.assertIn("auth.env 沒有 WINDOWS_MCP_AUTH_KEY", self.text(result))
 
     def test_tool_list_uses_cache_when_nothing_is_up(self):
         names = lambda: sorted(t.name for t in self.mcp(lambda c: c.list_tools()).tools)

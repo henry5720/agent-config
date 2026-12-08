@@ -54,6 +54,6 @@ Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/henry5720/a
 | quick tunnel | 帶 `--host-header localhost`，server 留在 `127.0.0.1` |
 | 驗證路徑、請求 | `/mcp`（不帶結尾斜線），POST MCP `initialize`；curl 參數：`-X POST -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}'` |
 | 不帶／帶驗證 | `401`／`200` |
-| auth header | 從 agent 這台驗：`--auth-header-cmd 'printf "Authorization: Bearer %s\n" "$WINDOWS_MCP_AUTH_KEY"'`（key 在環境變數，不印出來）。你就在那台 Windows：`<印出 header 的 PowerShell>` 填 `powershell -NoProfile -ExecutionPolicy Bypass -File <script> auth-header` |
+| auth header | 從 agent 這台驗：`--auth-header-cmd '. ~/.config/windows-mcp/auth.env && printf "Authorization: Bearer %s\n" "$WINDOWS_MCP_AUTH_KEY"'`（每次從 auth.env 讀，不印出來）。你就在那台 Windows：`<印出 header 的 PowerShell>` 填 `powershell -NoProfile -ExecutionPolicy Bypass -File <script> auth-header` |
 
 你就在那台 Windows 時，`remote-access` 的 [tailnet-outside.md〈agent 在原生 Windows〉](../remote-access/tailnet-outside.md#agent-在原生-windows)第 3 步那段的輸入：`<curl 參數>` 填 `'-X', 'POST', '-H', 'Accept: application/json, text/event-stream', '-H', 'Content-Type: application/json'`，`$json` 填上面 `-d` 後面那串 JSON。

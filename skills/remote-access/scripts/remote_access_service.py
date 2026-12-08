@@ -543,8 +543,8 @@ def saved_key(lines, name):
 
 
 def load_key(key_env):
-    """key 只存在 auth.env，每次都從檔案讀；檔案裡沒有（別人交來、設在環境變數的 key）才用環境變數。"""
-    return saved_key(read_lines(auth_env_path()), key_env) or os.environ.get(key_env, "")
+    """固定 key 只存在 auth.env，每次都從檔案讀，不讀環境變數：環境變數是 shell 啟動時抄的，rotate 後是舊的。"""
+    return saved_key(read_lines(auth_env_path()), key_env)
 
 
 def cmd_up(args):
@@ -555,7 +555,7 @@ def cmd_up(args):
         die(f"--key-env 要是環境變數名稱：{key_env}")
     key = load_key(key_env) if keyed else ""
     if keyed and not key:
-        die(f"{auth_env_path()} 和環境變數都沒有 {key_env}：先跑 remote-access key init")
+        die(f"{auth_env_path()} 沒有 {key_env}：先跑 remote-access key init")
     if keyed and not KEY_RE.fullmatch(key):
         die(f"{key_env} 的 key 格式不對：至少 16 字元，只能英數和 ._~+/=-")
     if keyed:
@@ -824,7 +824,7 @@ def main(argv, prog):
     if cmd == "ps":
         parser.add_argument("service", nargs="?", help="只查這個服務（預設全部）")
         parser.add_argument("host", nargs="?", help="只查這台（預設 ssh config 的全部 host）")
-        parser.add_argument("--key-env", help="驗證改用這個環境變數的 key（同 up 的 --key-env；預設看 services.yaml 的 key.env）")
+        parser.add_argument("--key-env", help="驗證改用 auth.env 裡這個變數名的 key（同 up 的 --key-env；預設看 services.yaml 的 key.env）")
         args = parser.parse_args(argv)
         sys.stdout.reconfigure(line_buffering=True)
         return cmd_ps(args)
@@ -834,7 +834,7 @@ def main(argv, prog):
     if cmd == "up":
         parser.add_argument("--create-task", action="store_true",
                             help="那台還沒有常駐 task 時建一個（會一直留著，先問使用者）")
-        parser.add_argument("--key-env", help="改從這個環境變數讀 key（預設看 services.yaml 的 key.env）")
+        parser.add_argument("--key-env", help="改用 auth.env 裡這個變數名的 key（預設看 services.yaml 的 key.env）")
         parser.add_argument("--local-port", type=int,
                             help="forward 模式這次改轉到這台的這個 port（例如 browser 給 chrome-devtools MCP 用 9222）；被佔就報錯，不換")
     args = parser.parse_args(argv)
