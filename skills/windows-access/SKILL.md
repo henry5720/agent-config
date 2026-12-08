@@ -27,7 +27,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 在 agent 這台照 `remote-access`〈服務定義（up／ps／down）〉跑 CLI。那台 Windows 只要有 windows-mcp、ssh、tailscale，不用有 skill 目錄。服務名是 `windows-mcp`；先問使用者的情況（第一次 `--create-task`、客戶機器）和報錯怎麼處理都在那裡。這支只補 windows-mcp 自己的：
 
-- **key**：agent 這台第一次用先跑 `remote-access key init`，再開新的 session（key 在 `~/.config/windows-mcp/auth.env`，shell 啟動時讀進環境變數）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
+- **key**：agent 這台第一次用先跑 `remote-access key init`（key 在 `~/.config/windows-mcp/auth.env`，CLI 和 MCP 每次從這裡讀，不用重開 session）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
 - **起好之後**：用 `windows-mcp` 的工具、`host` 帶那台，先跑 `Screenshot`。session 裡的 `windows-mcp` 只有 `list_hosts` 時打 `/mcp` 重連一次。
 - **同時接幾台都可以**，全部用同一筆 `windows-mcp`，每次呼叫帶 `host` 分台；`list_hosts`（或 `remote-access ps`）看接著哪幾台。
 - **key 要作廢**（用聊天訊息交過、懷疑外洩）：`remote-access key rotate`。
@@ -35,8 +35,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 ### 客戶端設定
 
-- **MCP 設定只有一筆** `windows-mcp`（`mcp.yaml`，`remote-access mcp windows-mcp`），所有機器共用，加機器不改它。key 在 session 開始時就要在環境變數裡（`remote-access mcp` 從環境變數讀）；session 中途只跑 `up`。
-- **換 key 要重開 session**：client 只在啟動時讀環境變數。
+- **MCP 設定只有一筆** `windows-mcp`（`mcp.yaml`，`remote-access mcp windows-mcp`），所有機器共用，加機器不改它。`remote-access mcp` 每次呼叫從 auth.env 讀 key，`key init`、`rotate` 完不用重開 session。
 - **收舊設定**：之前用 `claude mcp add` 加過的 local scope 設定（key 原文在裡面），等新的那筆驗證過（`/mcp` 看得到 tools）後，用 `claude mcp remove <名字> -s local` 收掉，再 `remote-access key rotate`。
 
 ## 操作時
