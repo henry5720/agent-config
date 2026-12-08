@@ -262,6 +262,34 @@ class McpTest(ServeFixture):
         self.assertIn("box（forward）呼叫 whoami 失敗：Server returned an error response", self.text(result))
         self.assertIn("key 不對也會這樣", self.text(result))
 
+    def write_auth_env(self, key):
+        path = Path(self.env["HOME"]) / ".config" / "windows-mcp" / "auth.env"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"export WINDOWS_MCP_AUTH_KEY='{key}'\n")
+
+    def test_key_falls_back_to_auth_env_when_env_has_none(self):
+        # session 在 key init 之前開的：環境變數沒有 key，auth.env 有
+        self.fake_up("box")
+        del self.env["WINDOWS_MCP_AUTH_KEY"]
+        self.write_auth_env(SERVE_KEY)
+        self.assertEqual(self.text(self.call("whoami", host="box")), "box")
+
+    def test_env_key_wins_over_auth_env(self):
+        self.fake_up("box")
+        self.env["WINDOWS_MCP_AUTH_KEY"] = "another-key-0123456789"
+        self.write_auth_env(SERVE_KEY)
+        result = self.call("whoami", host="box")
+        self.assertTrue(result.is_error)
+        self.assertIn("key 不對也會這樣", self.text(result))
+
+    def test_no_key_anywhere_says_both_places(self):
+        self.fake_up("box")
+        del self.env["WINDOWS_MCP_AUTH_KEY"]
+        result = self.call("whoami", host="box")
+        self.assertTrue(result.is_error)
+        self.assertIn("環境變數和", self.text(result))
+        self.assertIn("auth.env 都沒有 WINDOWS_MCP_AUTH_KEY", self.text(result))
+
     def test_tool_list_uses_cache_when_nothing_is_up(self):
         names = lambda: sorted(t.name for t in self.mcp(lambda c: c.list_tools()).tools)
         self.assertEqual(names(), ["list_hosts"])  # 沒有快取：只有 list_hosts

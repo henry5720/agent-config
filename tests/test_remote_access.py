@@ -1594,7 +1594,7 @@ class KeyTest(ServeFixture):
         self.assertEqual(self.auth_env.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.auth_env.parent.stat().st_mode & 0o777, 0o700)
         self.assertNotIn(key, out)
-        self.assertIn("重開 session", out)
+        self.assertIn("不用重開 session", out)
 
     def test_init_does_not_overwrite_without_force(self):
         self.run_cli([*KEY_CMD, "init"])

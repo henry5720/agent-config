@@ -12,7 +12,8 @@ mcp.yaml 寫 `{command: remote-access, args: [mcp, <服務>]}`，client 用時�
   host 沒填時剛好一台能用就用它，不然回錯誤列出能用的。連不上、沒在跑只讓那次呼叫失敗。
 - agent 這台就是 host 那台 Windows 的 WSL（ssh config 的 HostName 第一段跟 hostname 一樣，又有 powershell.exe）時，
   不用 up，直接跑 proxy.local_stdio（windows-mcp-stdio），這支 stdio 留著給後面的呼叫用。
-- 轉發到 serve、forward 的網址 + verify.path，key 從 up 時用的環境變數讀（沒記就用 services.yaml 的 key.env）。
+- 轉發到 serve、forward 的網址 + verify.path，key 從 up 時用的環境變數讀（沒記就用 services.yaml 的 key.env）；
+  環境變數沒有就讀 ~/.config/windows-mcp/auth.env 的同名變數（session 在 key init 之前開的，環境裡沒有 key）。
   每次呼叫重連一次上游，回的內容（含截圖的 image）原樣轉回。
 
 依賴（mcp、PyYAML）沒裝時經 `uv run --with` 帶起來，版本釘在 REQUIREMENTS。
@@ -32,6 +33,7 @@ import threading
 import time
 from pathlib import Path
 
+import remote_access_key as rak
 import remote_access_service as ras
 
 REQUIREMENTS = ["mcp==2.3.0", "PyYAML==6.0.2"]
@@ -301,9 +303,10 @@ async def serve(proxy):
                         proxy.local_client = None
                     scope.cancel()
                 raise
-        key = os.environ.get(target["key_env"] or "", "")
-        if target["key_env"] and not key:
-            raise ToolError(f"環境變數 {target['key_env']} 沒有 key：agent 這台跑 remote-access key init 後重開 session")
+        key_env = target["key_env"]
+        key = key_env and (os.environ.get(key_env) or rak.saved_key(rak.read_lines(rak.auth_env_path()), key_env))
+        if key_env and not key:
+            raise ToolError(f"環境變數和 {rak.auth_env_path()} 都沒有 {key_env}：agent 這台跑 remote-access key init 後再呼叫一次")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         async with create_mcp_http_client(headers=headers) as http, \
                 Client(streamable_http_client(target["url"], http_client=http, max_sse_event_size=MAX_SSE_EVENT),
