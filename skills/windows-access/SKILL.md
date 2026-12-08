@@ -27,7 +27,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 在 agent 這台照 `remote-access`〈服務定義（up／ps／down）〉跑 CLI。那台 Windows 只要有 windows-mcp、ssh、tailscale，不用有 skill 目錄。服務名是 `windows-mcp`；先問使用者的情況（第一次 `--create-task`、客戶機器）和報錯怎麼處理都在那裡。這支只補 windows-mcp 自己的：
 
-- **key**：agent 這台第一次用先跑 `remote-access key init`（key 在 `~/.config/windows-mcp/auth.env`，CLI 和 MCP 每次從這裡讀，不用重開 session）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
+- **key**：agent 這台第一次用先跑 `remote-access key init`（key 存在 `~/.config/windows-mcp/auth.env`）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
 - **起好之後**：用 `windows-mcp` 的工具、`host` 帶那台，先跑 `Screenshot`。session 裡的 `windows-mcp` 只有 `list_hosts` 時打 `/mcp` 重連一次。
 - **同時接幾台都可以**，全部用同一筆 `windows-mcp`，每次呼叫帶 `host` 分台；`list_hosts`（或 `remote-access ps`）看接著哪幾台。
 - **key 要作廢**（用聊天訊息交過、懷疑外洩）：`remote-access key rotate`。

@@ -60,8 +60,8 @@ ssh config 裡的一台機器，服務由 remote-access 起在它上面。agent 
 _Avoid_: 目標機器、遠端機器
 
 **固定 key**:
-agent 所在的 **已配置主機** 和它接上的每台 **Host** 共用的一把 key，只存在已配置主機的 auth.env，每次用到都從那裡讀。別人自己起服務交來的 key 不算。
-_Avoid_: 動態 key、環境變數裡的 key
+agent 所在的 **已配置主機** 產生、和它接上的每台 **Host** 共用的一把 key。別人自己起服務交來的 key 不算。
+_Avoid_: 動態 key
 
 **HITL 操作**:
 人可能介入的操作：看、review、喊停、接手或親手做。改到 agent 自己工作目錄以外、跑很久、或含**人工步驟**的才算。與之相對的是 **AFK 操作**。

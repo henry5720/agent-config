@@ -36,9 +36,10 @@ ps：查這台 up 過的（服務、host）：up 成功時記到 ~/.local/state/
 列出服務、host、mode、網址或本機 port、MCP 名稱、驗證結果；ssh 連不上、逾時、沒在跑也列出來。多台同時查，每台最多等 REMOTE_ACCESS_PROBE_TIMEOUT 秒
 （跟 docker-machine ls 一樣：連上後 PowerShell 卡住時 ConnectTimeout 管不到）。只查不動那台。
 不逐台掃 ssh config：太慢，也會到客戶機器跑 PowerShell（#157）。ps <服務> <host> 直接查那台，不看記錄。
-key 的環境變數沒設就不驗證。
+auth.env 沒有 key 就不驗證。
 
-key 從環境變數讀（services.yaml 的 key.env，--key-env 可以改讀別的變數），不接受從參數輸入；
+key 每次從 agent 這台的 ~/.config/windows-mcp/auth.env 讀（變數名看 services.yaml 的 key.env，--key-env 可以改），
+不讀環境變數、不接受從參數輸入；
 不出現在任何指令參數、task 定義、輸出裡。送去 Windows 的 PowerShell 一律用 -EncodedCommand，
 那邊只回 ASCII 的 key=value 行，不受 Big5、CLIXML 影響。
 

@@ -94,7 +94,6 @@ def cmd_rotate(args):
     key = new_key()
     save_key(path, lines, args.key_env, key)
     say(f"{args.key_env} 已換新存到 {path}（沒有印出來），同步到：{names}")
-    os.environ[args.key_env] = key
     failed = []
     for name, host in machines:
         try:
