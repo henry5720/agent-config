@@ -10,8 +10,8 @@ init：產生一把新 key 存起來。那個變數已經有 key 就不覆蓋，
 rotate：懷疑外洩時換一把：先存新 key，再把已接上、而且用舊 key 的機器重起成新 key。
 用別把 key 的機器（例如 --key-env 給客戶機器的）不動。
 
-key 一律由這支產生，不接受從參數輸入，也不印出來。remote-access mcp 環境變數沒有 key 時會讀 auth.env，
-所以 init 完不用重開 session；但 session 啟動時環境變數已經有舊 key 的，rotate 完要重開 session 才會換成新 key。
+key 一律由這支產生，不接受從參數輸入，也不印出來。remote-access mcp 每次呼叫都先讀 auth.env，
+所以 init、rotate 完都不用重開 session。
 """
 import argparse
 import os
@@ -26,7 +26,6 @@ from remote_access_service import ENV_NAME_RE, cmd_up, die, running, verify_chec
 
 # shortcut: auth.env 和預設變數是 windows-mcp 的；別的服務也要 key 時改成照 services.yaml 的 key.env 分檔
 DEFAULT_KEY_ENV = "WINDOWS_MCP_AUTH_KEY"
-RESTART_HINT = "已經開著的 session 環境變數裡還是舊 key，MCP 會先用它：重開 session 才會換成新 key（claude --bg 要重啟 daemon）"
 
 
 def auth_env_path():
@@ -122,10 +121,10 @@ def cmd_rotate(args):
         except SystemExit as e:
             if e.code:
                 failed.append((name, host))
-    say(RESTART_HINT)
+    say("remote-access mcp 下次呼叫就讀到新 key，不用重開 session")
     if failed:
         die("這幾台沒同步到，舊 key 可能還能用：" + "；".join(
-            f"remote-access up {s} {h} --key-env {args.key_env}" for s, h in failed) + "（在讀得到新 key 的 session 跑）")
+            f"remote-access up {s} {h} --key-env {args.key_env}" for s, h in failed))
 
 
 def main(argv, prog):

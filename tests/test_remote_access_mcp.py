@@ -274,21 +274,19 @@ class McpTest(ServeFixture):
         self.write_auth_env(SERVE_KEY)
         self.assertEqual(self.text(self.call("whoami", host="box")), "box")
 
-    def test_env_key_wins_over_auth_env(self):
+    def test_auth_env_wins_over_env(self):
+        # rotate 後 session 環境變數還是舊 key，auth.env 已經是新的
         self.fake_up("box")
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "another-key-0123456789"
+        self.env["WINDOWS_MCP_AUTH_KEY"] = "old-key-0123456789"
         self.write_auth_env(SERVE_KEY)
-        result = self.call("whoami", host="box")
-        self.assertTrue(result.is_error)
-        self.assertIn("key 不對也會這樣", self.text(result))
+        self.assertEqual(self.text(self.call("whoami", host="box")), "box")
 
     def test_no_key_anywhere_says_both_places(self):
         self.fake_up("box")
         del self.env["WINDOWS_MCP_AUTH_KEY"]
         result = self.call("whoami", host="box")
         self.assertTrue(result.is_error)
-        self.assertIn("環境變數和", self.text(result))
-        self.assertIn("auth.env 都沒有 WINDOWS_MCP_AUTH_KEY", self.text(result))
+        self.assertIn("auth.env 和環境變數都沒有 WINDOWS_MCP_AUTH_KEY", self.text(result))
 
     def test_tool_list_uses_cache_when_nothing_is_up(self):
         names = lambda: sorted(t.name for t in self.mcp(lambda c: c.list_tools()).tools)

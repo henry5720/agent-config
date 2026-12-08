@@ -1645,7 +1645,7 @@ class KeyTest(ServeFixture):
         self.assertNotEqual(new, old)
         self.assertEqual(self.read("config"), new)
         self.assertIn("box", out)
-        self.assertIn("重開 session", out)
+        self.assertIn("不用重開 session", out)
         self.assertEqual(self.auth_env.stat().st_mode & 0o777, 0o600)
         for where in (out, self.read("calls"), self.read("scripts")):
             self.assertNotIn(new, where)
