@@ -1636,6 +1636,14 @@ class KeyTest(ServeFixture):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read("config"), self.saved(name))
 
+    def test_up_reads_auth_env_over_stale_env(self):
+        # session 環境變數是 rotate 前的舊 key，auth.env 已經換新
+        self.run_cli([*KEY_CMD, "init"])
+        self.env["WINDOWS_MCP_AUTH_KEY"] = "stale-key-0123456789"
+        code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read("config"), self.saved())
+
     def test_rotate_saves_new_key_and_syncs_connected_machines(self):
         self.up_with_saved_key()
         old = self.saved()

@@ -513,7 +513,7 @@ def same_target(mine, theirs):
 
 
 def verify_check(svc, key_env):
-    """給 verify 的參數：照服務定義的 verify，key 從環境變數 key_env 讀。"""
+    """給 verify 的參數：照服務定義的 verify，key 從環境變數 key_env 讀（呼叫前由 load_key 放進去）。"""
     v = svc["verify"]
     curl_args = [a for h in v.get("headers", []) for a in ("-H", h)]
     if "body" in v:
@@ -525,17 +525,41 @@ def verify_check(svc, key_env):
     )
 
 
+def auth_env_path():
+    return Path.home() / ".config" / "windows-mcp" / "auth.env"
+
+
+def read_lines(path):
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def saved_key(lines, name):
+    for line in lines:
+        # 引號可有可無：key init 寫單引號，手寫的常沒加或用雙引號（#154）
+        m = re.fullmatch(rf"""\s*(?:export\s+)?{name}=(['"]?)([^'"\s]*)\1\s*""", line)
+        if m:
+            return m.group(2)
+    return ""
+
+
+def load_key(key_env):
+    """key 只存在 auth.env，每次都從檔案讀；檔案裡沒有（別人交來、設在環境變數的 key）才用環境變數。"""
+    return saved_key(read_lines(auth_env_path()), key_env) or os.environ.get(key_env, "")
+
+
 def cmd_up(args):
     svc = resolve(args)
     keyed = "key" in svc
     key_env = (args.key_env or svc["key"]["env"]) if keyed else None
     if keyed and not ENV_NAME_RE.fullmatch(key_env):
         die(f"--key-env 要是環境變數名稱：{key_env}")
-    key = os.environ.get(key_env, "") if keyed else ""
+    key = load_key(key_env) if keyed else ""
     if keyed and not key:
-        die(f"環境變數 {key_env} 沒有 key：先讓 shell 讀進 key（agent 那台的 ~/.config/windows-mcp/auth.env）")
+        die(f"{auth_env_path()} 和環境變數都沒有 {key_env}：先跑 remote-access key init")
     if keyed and not KEY_RE.fullmatch(key):
         die(f"{key_env} 的 key 格式不對：至少 16 字元，只能英數和 ._~+/=-")
+    if keyed:
+        os.environ[key_env] = key  # verify 的 curl 從環境變數拿
     forward = svc["mode"] == "forward"
     allow = []
     if args.local_port is not None and not forward:
@@ -695,8 +719,10 @@ def cmd_down(args):
 def ps_verify(host, svc, base, key_env=None):
     if "key" in svc:
         key_env = key_env or svc["key"]["env"]
-        if not os.environ.get(key_env):
+        key = load_key(key_env)
+        if not key:
             return f"沒驗證（{key_env} 沒設）"
+        os.environ[key_env] = key  # verify 的 curl 從環境變數拿
     with contextlib.redirect_stdout(io.StringIO()):  # verify 的過程訊息不混進表格
         ok = verify_service(host, svc, base, key_env)
     return "通過" if ok else "比對不了" if ok is None else "沒通過"

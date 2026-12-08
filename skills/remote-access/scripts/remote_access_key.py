@@ -4,49 +4,30 @@
   remote-access key rotate [--key-env <變數>] [--dry-run]
 
 key 存在 agent 那台的 ~/.config/windows-mcp/auth.env（資料夾 700、檔案 600），一行一個
-`export <變數>='<key>'`，~/.zshenv 會 source 它。所有機器共用這把，`up` 時經 sftp 同步過去。
+`export <變數>='<key>'`。up、ps、mcp 每次都從這個檔讀，沒有才用同名環境變數。所有機器共用這把，`up` 時經 sftp 同步過去。
 
 init：產生一把新 key 存起來。那個變數已經有 key 就不覆蓋，要加 --force；檔案裡其他變數不動。
 rotate：懷疑外洩時換一把：先存新 key，再把已接上、而且用舊 key 的機器重起成新 key。
 用別把 key 的機器（例如 --key-env 給客戶機器的）不動。
 
-key 一律由這支產生，不接受從參數輸入，也不印出來。remote-access mcp 每次呼叫都先讀 auth.env，
-所以 init、rotate 完都不用重開 session。
+key 一律由這支產生，不接受從參數輸入，也不印出來。所以 init、rotate 完都不用重開 session。
 """
 import argparse
 import os
 import re
 import secrets
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 from remote_access_common import say, verify
-from remote_access_service import ENV_NAME_RE, cmd_up, die, running, verify_check
+from remote_access_service import ENV_NAME_RE, auth_env_path, cmd_up, die, read_lines, running, saved_key, verify_check
 
 # shortcut: auth.env 和預設變數是 windows-mcp 的；別的服務也要 key 時改成照 services.yaml 的 key.env 分檔
 DEFAULT_KEY_ENV = "WINDOWS_MCP_AUTH_KEY"
 
 
-def auth_env_path():
-    return Path.home() / ".config" / "windows-mcp" / "auth.env"
-
-
-def read_lines(path):
-    return path.read_text().splitlines() if path.exists() else []
-
-
 def var_re(name):
     return re.compile(rf"^\s*(export\s+)?{name}=")
-
-
-def saved_key(lines, name):
-    for line in lines:
-        # 引號可有可無：key init 寫單引號，手寫的常沒加或用雙引號（#154）
-        m = re.fullmatch(rf"""\s*(?:export\s+)?{name}=(['"]?)([^'"\s]*)\1\s*""", line)
-        if m:
-            return m.group(2)
-    return ""
 
 
 def save_key(path, lines, name, key):
