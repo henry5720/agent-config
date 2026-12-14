@@ -6,7 +6,7 @@
 ```bash
 skillshare hooks add <名字> --file ~/.config/skillshare/hooks/<名字>.yaml -g --sync   # 這台第一次
 skillshare hooks edit <名字> --file ~/.config/skillshare/hooks/<名字>.yaml -g --sync  # pull 到新版
-skillshare hooks list -g                                                           # 兩邊都是 ✓ 才算同步
+skillshare hooks list -g                                                           # 列出的 agent 都是 ✓ 才算同步
 ```
 
 其他 hook 指令看 [skillshare 官方文件](https://skillshare.runkids.cc)。
@@ -22,4 +22,4 @@ skillshare hooks list -g                                                        
 | hook | 做什麼 |
 |---|---|
 | `speak` | Claude Code、Codex 回完話把回覆唸到個人電腦（dotfiles 的 `voice-out-speak`，沒勾 `snapserver` 的機器直接略過） |
-| `ps1-encoding` | 寫完 `.ps1` 檢查編碼：有中文卻沒有 BOM 就叫 agent 補，Windows PowerShell 5.1 才讀得對（`hooks/scripts/check-ps1-encoding.py`，給檔名就能在 CI 用） |
+| `ps1-encoding` | 寫完 `.ps1` 檢查編碼：有中文卻沒有 BOM 就叫 agent 補，Windows PowerShell 5.1 才讀得對（`hooks/scripts/check-ps1-encoding.py`，給檔名就能在 CI 用）。Claude Code、Codex、pi、OpenCode v2 都裝 |

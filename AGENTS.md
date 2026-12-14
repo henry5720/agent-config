@@ -48,7 +48,7 @@ uv run --isolated --no-project --with-requirements tests/requirements.txt \
   python3 -B -m unittest discover -s tests  # 動到自己寫的 skill 的 script、hooks/ 時
 skillshare sync --dry-run               # skill 會怎麼落到 target
 skillshare sync mcp -g --dry-run        # MCP 會怎麼寫進四個 client
-skillshare hooks sync -g --dry-run      # hook 會怎麼寫進 Claude Code、Codex
+skillshare hooks sync -g --dry-run      # hook 會怎麼寫進 各 agent
 ```
 
 驗完用 `skillshare push` 推（它會 commit 再 push），其他機器怎麼跟上見 [docs/skills/〈跨機器〉](docs/skills/README.md#跨機器)。
