@@ -37,7 +37,7 @@
 
 ## Herdr
 
-開 worktree，或 `HERDR_ENV=1` 時要跑改到自己工作目錄以外、跑很久、要人親手做的指令前，先載入 `herdr-workflow`。
+開 worktree，或 `HERDR_ENV=1`、有 `HC_TERMINAL_ID`（herdr-core）時要跑改到自己工作目錄以外、跑很久、要人親手做的指令前，先載入 `herdr-workflow`。
 
 別人正在用的 worktree 只讀，要動碼就自己開一個：另一個 session 可能住在裡面，`git switch` 會把它的 HEAD 和未提交的檔案帶到你的分支。
 
