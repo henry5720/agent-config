@@ -56,7 +56,15 @@ class Ps1EncodingHook(unittest.TestCase):
                 self.assertIn("BOM", proc.stderr)
 
     def test_file_path_with_space(self):
-        self.assertEqual(self.hook({"file_path": str(self.write("my script.ps1", CHINESE))}).returncode, 2)
+        path = str(self.write("my script.ps1", CHINESE))
+        for key in ("file_path", "filePath", "path"):  # Claude Code、OpenCode、pi 的欄位名
+            with self.subTest(key=key):
+                self.assertEqual(self.hook({key: path}).returncode, 2)
+
+    def test_all_four_agents_are_bound(self):
+        self.assertEqual(set(BINDINGS), {"claude", "codex", "pi", "opencode"})
+        for code in (BINDINGS["pi"]["code"], BINDINGS["opencode"]["package"]["index.ts"]):
+            self.assertIn(".config/skillshare/hooks/scripts/check-ps1-encoding.py", code)
 
     def test_long_token_is_fast(self):
         self.write("a.ps1", CHINESE)

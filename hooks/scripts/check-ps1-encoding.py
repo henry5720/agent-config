@@ -2,7 +2,7 @@
 """PowerShell 檔有非 ASCII 字元（中文）卻沒有 BOM 就報錯：Windows PowerShell 5.1 會用系統編碼（繁中是 Big5）讀它。
 
   check-ps1-encoding.py <檔案>...   檢查這些檔，有問題 exit 1（CI 用）
-  check-ps1-encoding.py --hook      從 stdin 讀 PostToolUse 的 JSON（Claude Code、Codex 共用），有問題 exit 2
+  check-ps1-encoding.py --hook      從 stdin 讀 PostToolUse 的 JSON（Claude Code、Codex；pi、OpenCode 湊成一樣的），有問題 exit 2
 
 hook 從 tool_input 找提到的 .ps1、.psm1、.psd1，所以編輯工具、bash 的 heredoc、Codex 的 apply_patch 都查得到；
 只看剛改過的檔，單純讀或執行舊檔不會報。
@@ -39,8 +39,8 @@ def mentioned(event):
     cwd = Path(str(event.get("cwd") or "."))
     tool_input = event.get("tool_input")
     names = {n for s in strings(tool_input) for n in NAME.findall(s)}
-    if isinstance(tool_input, dict) and isinstance(tool_input.get("file_path"), str):
-        names.add(tool_input["file_path"])
+    if isinstance(tool_input, dict):  # 檔名有空白時 NAME 切不對；欄位名各家不同（pi 是 path，OpenCode 是 filePath）
+        names |= {v for k in ("file_path", "filePath", "path") if isinstance(v := tool_input.get(k), str)}
     for n in sorted(names):
         try:  # 一個怪檔名（~沒有這個人、太長、沒權限）不能讓同一次的其他檔漏查
             p = cwd / Path(n).expanduser()
