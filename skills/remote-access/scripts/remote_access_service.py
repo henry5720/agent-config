@@ -31,14 +31,17 @@ verify.same_as_host 是 JSON 欄位名稱：這台經轉發打到的那個欄位
 那台查不到值（ssh 斷、逾時）時是「比對不了」：轉發留著、exit 1，不當成接錯。
 stop.keep_running 的服務 down 只關轉發，服務留在那台（browser 的 Chrome 和分頁留給使用者）。
 
+mode: herdr 的服務（cua）沒有 port：up、down、ps 的做法和 `remote-access call` 在 remote_access_cua.py。
+
 ps：查這台 up 過的（服務、host）：up 成功時記到 ~/.local/state/remote-access/connected，down 收乾淨時刪掉。
 記錄只決定查哪幾台，在不在跑照樣即時查（serve 模式查那台的 serve 狀態、port 有沒有在聽；forward 模式查 ssh -O check），
 列出服務、host、mode、網址或本機 port、MCP 名稱、驗證結果；ssh 連不上、逾時、沒在跑也列出來。多台同時查，每台最多等 REMOTE_ACCESS_PROBE_TIMEOUT 秒
 （跟 docker-machine ls 一樣：連上後 PowerShell 卡住時 ConnectTimeout 管不到）。只查不動那台。
 不逐台掃 ssh config：太慢，也會到客戶機器跑 PowerShell（#157）。ps <服務> <host> 直接查那台，不看記錄。
-key 的環境變數沒設就不驗證。
+auth.env 沒有 key 就不驗證。
 
-key 從環境變數讀（services.yaml 的 key.env，--key-env 可以改讀別的變數），不接受從參數輸入；
+key 每次從 agent 這台的 ~/.config/windows-mcp/auth.env 讀（變數名看 services.yaml 的 key.env，--key-env 可以改），
+不讀環境變數、不接受從參數輸入；
 不出現在任何指令參數、task 定義、輸出裡。送去 Windows 的 PowerShell 一律用 -EncodedCommand，
 那邊只回 ASCII 的 key=value 行，不受 Big5、CLIXML 影響。
 
@@ -66,6 +69,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
+from remote_access_auth_env import auth_env_path, load_key
 from remote_access_common import probe as probe_url, run, say, verify
 
 # 測試用 REMOTE_ACCESS_SERVICES 指到別的服務定義
@@ -433,8 +437,10 @@ def resolve(args):
     # 個別 host 的覆寫：hosts.<host> 底下的欄位整個蓋掉服務定義的同名欄位（例如 serve 連不到的改 mode: forward）
     svc.update((svc.pop("hosts", None) or {}).get(args.host) or {})
     svc["name"] = args.service
-    if svc.get("mode") not in ("serve", "forward"):
-        die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 serve、forward")
+    if svc.get("mode") not in PS_BY_MODE:
+        die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 {'、'.join(PS_BY_MODE)}")
+    if svc["mode"] == "herdr":
+        return {**svc, "verify": {"path": ""}}  # 沒有 port、task；remote_access_cua 只用到 mode
     if svc["mode"] == "forward":
         if not svc.get("local_port"):
             die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 remote-access 的本機 port 總表）")
@@ -513,7 +519,7 @@ def same_target(mine, theirs):
 
 
 def verify_check(svc, key_env):
-    """給 verify 的參數：照服務定義的 verify，key 從環境變數 key_env 讀。"""
+    """給 verify 的參數：照服務定義的 verify，key 從環境變數 key_env 讀（呼叫前由 export_key 放進去）。"""
     v = svc["verify"]
     curl_args = [a for h in v.get("headers", []) for a in ("-H", h)]
     if "body" in v:
@@ -525,15 +531,28 @@ def verify_check(svc, key_env):
     )
 
 
+def export_key(key_env, key=None):
+    """verify 的 curl 經 printf "$<key_env>" 拿 key，所以放進這個程序的環境變數（只影響它和子程序，不動 shell、session）。
+
+    沒給 key 就從 auth.env 讀；回傳放進去的 key，空字串是 auth.env 沒有。
+    """
+    key = load_key(key_env) if key is None else key
+    if key:
+        os.environ[key_env] = key
+    return key
+
+
 def cmd_up(args):
     svc = resolve(args)
+    if svc["mode"] == "herdr":
+        return cua().cmd_up(args)
     keyed = "key" in svc
     key_env = (args.key_env or svc["key"]["env"]) if keyed else None
     if keyed and not ENV_NAME_RE.fullmatch(key_env):
         die(f"--key-env 要是環境變數名稱：{key_env}")
-    key = os.environ.get(key_env, "") if keyed else ""
+    key = export_key(key_env) if keyed else ""
     if keyed and not key:
-        die(f"環境變數 {key_env} 沒有 key：先讓 shell 讀進 key（agent 那台的 ~/.config/windows-mcp/auth.env）")
+        die(f"{auth_env_path()} 沒有 {key_env}：先跑 remote-access key init")
     if keyed and not KEY_RE.fullmatch(key):
         die(f"{key_env} 的 key 格式不對：至少 16 字元，只能英數和 ._~+/=-")
     forward = svc["mode"] == "forward"
@@ -677,6 +696,8 @@ def cannot_compare(args, svc, key_env):
 
 def cmd_down(args):
     svc = resolve(args)
+    if svc["mode"] == "herdr":
+        return cua().cmd_down(args)
     if args.dry_run and svc["keep_running"]:
         say(f"[dry-run] {args.host}：只關 ssh 轉發，{svc['match']}（聽 {svc['port']}）留在那台")
         return
@@ -693,10 +714,12 @@ def cmd_down(args):
 
 
 def ps_verify(host, svc, base, key_env=None):
+    if svc["mode"] == "herdr":
+        return "在跑"  # ps 不進 pane 呼叫 tool，只看常駐程式在不在
     if "key" in svc:
         key_env = key_env or svc["key"]["env"]
-        if not os.environ.get(key_env):
-            return f"沒驗證（{key_env} 沒設）"
+        if not export_key(key_env):
+            return f"沒驗證（auth.env 沒有 {key_env}）"
     with contextlib.redirect_stdout(io.StringIO()):  # verify 的過程訊息不混進表格
         ok = verify_service(host, svc, base, key_env)
     return "通過" if ok else "比對不了" if ok is None else "沒通過"
@@ -729,7 +752,13 @@ def ps_forward(svc, host):
     return base, "在跑但轉發沒開"
 
 
-PS_BY_MODE = {"serve": ps_serve, "forward": ps_forward}
+def cua():
+    """mode: herdr 的做法。那支 import 這支，所以用到才載入。"""
+    import remote_access_cua
+    return remote_access_cua
+
+
+PS_BY_MODE = {"serve": ps_serve, "forward": ps_forward, "herdr": lambda svc, host: cua().ps_state(host)}
 
 
 def running(service=None, host=None):
@@ -798,7 +827,7 @@ def main(argv, prog):
     if cmd == "ps":
         parser.add_argument("service", nargs="?", help="只查這個服務（預設全部）")
         parser.add_argument("host", nargs="?", help="只查這台（預設 ssh config 的全部 host）")
-        parser.add_argument("--key-env", help="驗證改用這個環境變數的 key（同 up 的 --key-env；預設看 services.yaml 的 key.env）")
+        parser.add_argument("--key-env", help="驗證改用 auth.env 裡這個變數名的 key（同 up 的 --key-env；預設看 services.yaml 的 key.env）")
         args = parser.parse_args(argv)
         sys.stdout.reconfigure(line_buffering=True)
         return cmd_ps(args)
@@ -808,7 +837,7 @@ def main(argv, prog):
     if cmd == "up":
         parser.add_argument("--create-task", action="store_true",
                             help="那台還沒有常駐 task 時建一個（會一直留著，先問使用者）")
-        parser.add_argument("--key-env", help="改從這個環境變數讀 key（預設看 services.yaml 的 key.env）")
+        parser.add_argument("--key-env", help="改用 auth.env 裡這個變數名的 key（預設看 services.yaml 的 key.env）")
         parser.add_argument("--local-port", type=int,
                             help="forward 模式這次改轉到這台的這個 port（例如 browser 給 chrome-devtools MCP 用 9222）；被佔就報錯，不換")
     args = parser.parse_args(argv)

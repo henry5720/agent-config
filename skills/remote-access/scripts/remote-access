@@ -3,6 +3,7 @@
 
   remote-access up <服務> <host> …                                 在那台起服務、開 serve、驗證
   remote-access down <服務> <host>                                 收掉那台的服務和 serve
+  remote-access call cua <host> <tool> ['<json>']                  呼叫那台 Cua 的一個 tool，印它回的 JSON
   remote-access ps [<服務> [<host>]]                               列出在跑的服務、接哪台、驗證過沒
   remote-access key <init|rotate>                                  agent 這台的固定 key：產生、換新並同步
   remote-access mcp <服務>                                         一個 MCP 入口（stdio），工具帶 host 轉發到 up 過的機器
@@ -25,6 +26,7 @@ SUBCOMMANDS = {
     "funnel": "remote_access_funnel", "quick-tunnel": "remote_access_quick_tunnel",
     "up": "remote_access_service", "down": "remote_access_service", "ps": "remote_access_service",
     "key": "remote_access_key", "mcp": "remote_access_mcp",
+    "call": "remote_access_cua",
 }
 
 

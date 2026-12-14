@@ -14,10 +14,6 @@
 - **MCP streamable HTTP 用 SSE 回應**（`initialize`、`tools/list` 回 `text/event-stream`）。走 quick tunnel 時某個操作卡住或斷線先懷疑它（`remote-access` 的 reference.md〈quick tunnel 專屬〉）。
 - **`Snapshot` 有時讀不到視窗**（回 `No windows found`），截圖仍然正常。讀不到就靠截圖加座標點擊。
 
-## 機器的狀態
-
-- **henry-laptop 走不了 serve（2026-11-27）**：這台 agent 機器 ssh config 裡 henry-laptop 的 HostName 不是 ts.net 名稱，`up` 會報 `HostName 要是 ts.net 名稱`。ssh config 由 dotfiles 管，請使用者改 dotfiles，不在這裡繞。
-
 ## ssh 不到那台：手動起 server
 
 agent 在 tailnet 外、ssh 不到那台 Windows，要經 Funnel、quick tunnel 開出去時才用。server 用 `scripts/windows-mcp-http.ps1` 在那台的桌面 PowerShell 起（5.1 或 7，不經 WSL），`--help` 看參數。它保證先停 server 再換 key、key 不印出來。
@@ -54,6 +50,6 @@ Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/henry5720/a
 | quick tunnel | 帶 `--host-header localhost`，server 留在 `127.0.0.1` |
 | 驗證路徑、請求 | `/mcp`（不帶結尾斜線），POST MCP `initialize`；curl 參數：`-X POST -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}'` |
 | 不帶／帶驗證 | `401`／`200` |
-| auth header | 從 agent 這台驗：`--auth-header-cmd 'printf "Authorization: Bearer %s\n" "$WINDOWS_MCP_AUTH_KEY"'`（key 在環境變數，不印出來）。你就在那台 Windows：`<印出 header 的 PowerShell>` 填 `powershell -NoProfile -ExecutionPolicy Bypass -File <script> auth-header` |
+| auth header | 從 agent 這台驗：`--auth-header-cmd '. ~/.config/windows-mcp/auth.env && printf "Authorization: Bearer %s\n" "$WINDOWS_MCP_AUTH_KEY"'`（每次從 auth.env 讀，不印出來）。你就在那台 Windows：`<印出 header 的 PowerShell>` 填 `powershell -NoProfile -ExecutionPolicy Bypass -File <script> auth-header` |
 
 你就在那台 Windows 時，`remote-access` 的 [tailnet-outside.md〈agent 在原生 Windows〉](../remote-access/tailnet-outside.md#agent-在原生-windows)第 3 步那段的輸入：`<curl 參數>` 填 `'-X', 'POST', '-H', 'Accept: application/json, text/event-stream', '-H', 'Content-Type: application/json'`，`$json` 填上面 `-d` 後面那串 JSON。

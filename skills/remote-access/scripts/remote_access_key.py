@@ -4,65 +4,25 @@
   remote-access key rotate [--key-env <變數>] [--dry-run]
 
 key 存在 agent 那台的 ~/.config/windows-mcp/auth.env（資料夾 700、檔案 600），一行一個
-`export <變數>='<key>'`，~/.zshenv 會 source 它。所有機器共用這把，`up` 時經 sftp 同步過去。
+`export <變數>='<key>'`。up、ps、mcp 每次都從這個檔讀，不讀環境變數。所有機器共用這把，`up` 時經 sftp 同步過去。
 
 init：產生一把新 key 存起來。那個變數已經有 key 就不覆蓋，要加 --force；檔案裡其他變數不動。
 rotate：懷疑外洩時換一把：先存新 key，再把已接上、而且用舊 key 的機器重起成新 key。
 用別把 key 的機器（例如 --key-env 給客戶機器的）不動。
 
-key 一律由這支產生，不接受從參數輸入，也不印出來。已經開著的 session 只在啟動時讀環境變數，
-換完要重開 session 才會讀到新 key。
+key 一律由這支產生，不接受從參數輸入，也不印出來。所以 init、rotate 完都不用重開 session。
 """
 import argparse
-import os
-import re
 import secrets
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
+from remote_access_auth_env import auth_env_path, read_lines, save_key, saved_key, var_re
 from remote_access_common import say, verify
-from remote_access_service import ENV_NAME_RE, cmd_up, die, running, verify_check
+from remote_access_service import ENV_NAME_RE, cmd_up, die, export_key, running, verify_check
 
 # shortcut: auth.env 和預設變數是 windows-mcp 的；別的服務也要 key 時改成照 services.yaml 的 key.env 分檔
 DEFAULT_KEY_ENV = "WINDOWS_MCP_AUTH_KEY"
-RESTART_HINT = "已經開著的 session 還拿著舊 key：重開 session 才會讀到（claude --bg 要重啟 daemon）"
-
-
-def auth_env_path():
-    return Path.home() / ".config" / "windows-mcp" / "auth.env"
-
-
-def read_lines(path):
-    return path.read_text().splitlines() if path.exists() else []
-
-
-def var_re(name):
-    return re.compile(rf"^\s*(export\s+)?{name}=")
-
-
-def saved_key(lines, name):
-    for line in lines:
-        # 引號可有可無：key init 寫單引號，手寫的常沒加或用雙引號（#154）
-        m = re.fullmatch(rf"""\s*(?:export\s+)?{name}=(['"]?)([^'"\s]*)\1\s*""", line)
-        if m:
-            return m.group(2)
-    return ""
-
-
-def save_key(path, lines, name, key):
-    """把 name 那行換成新 key（沒有就加在最後），其他行照留。先寫暫存檔再 rename，不會寫到一半。"""
-    line = f"export {name}='{key}'"
-    out = [line if var_re(name).match(l) else l for l in lines]
-    if line not in out:
-        out.append(line)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write("\n".join(out) + "\n")
-    os.replace(tmp, path)
 
 
 def new_key():
@@ -76,7 +36,7 @@ def connected_machines(key_env, key):
     那台在跑我們的服務、而且這把 key 驗證得過才算，用別把 key 的機器不算。
     """
     found = []
-    os.environ[key_env] = key
+    export_key(key_env, key)
     for name, host, svc, base, note in running():
         if "key" not in svc:  # 沒有 key 的服務（browser）不用同步
             continue
@@ -96,7 +56,7 @@ def cmd_init(args):
         die(f"{path} 已經有 {args.key_env}，不覆蓋：懷疑外洩用 remote-access key rotate；真的要蓋掉加 --force")
     save_key(path, lines, args.key_env, new_key())
     say(f"{args.key_env} 已存到 {path}（600，沒有印出來）")
-    say(f"新開的 session 才讀得到；{RESTART_HINT}")
+    say("remote-access mcp 下次呼叫就從這個檔讀到，不用重開 session")
 
 
 def cmd_rotate(args):
@@ -114,7 +74,6 @@ def cmd_rotate(args):
     key = new_key()
     save_key(path, lines, args.key_env, key)
     say(f"{args.key_env} 已換新存到 {path}（沒有印出來），同步到：{names}")
-    os.environ[args.key_env] = key
     failed = []
     for name, host in machines:
         try:
@@ -122,10 +81,10 @@ def cmd_rotate(args):
         except SystemExit as e:
             if e.code:
                 failed.append((name, host))
-    say(RESTART_HINT)
+    say("remote-access mcp 下次呼叫就讀到新 key，不用重開 session")
     if failed:
         die("這幾台沒同步到，舊 key 可能還能用：" + "；".join(
-            f"remote-access up {s} {h} --key-env {args.key_env}" for s, h in failed) + "（在讀得到新 key 的 session 跑）")
+            f"remote-access up {s} {h} --key-env {args.key_env}" for s, h in failed))
 
 
 def main(argv, prog):

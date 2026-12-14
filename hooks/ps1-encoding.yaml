@@ -1,0 +1,94 @@
+# ps1-encoding：agent 寫完 .ps1 馬上查有沒有「有中文但沒有 BOM」，有就回報給它補（exit 2 的 stderr 會回給模型）。
+# 判斷全在 scripts/check-ps1-encoding.py，Claude Code、Codex 的 PostToolUse 都給 cwd 和 tool_input，所以同一支。
+# Claude 的 matcher 要有 Bash：官方文件寫明 Edit|Write 抓不到 Bash 寫的檔。Codex 的 shell 叫 Bash、改檔叫 apply_patch。
+# 沒有 python3 或 script 的機器 exit 0 略過。
+# pi、OpenCode 沒有指令型 hook，各寫一小段：把工具輸入換成同樣的 JSON 交給同一支 script，exit 2 就把訊息接在工具結果後面。
+# opencode 的 package 是 v2 的寫法，v1 的機器 skillshare 會略過並警告。
+description: 寫完 .ps1 檢查編碼（有中文要有 BOM，Windows PowerShell 5.1 才讀得對）
+bindings:
+  claude:
+    events:
+      PostToolUse:
+        - matcher: Write|Edit|Bash|PowerShell
+          hooks:
+            - type: command
+              command: 's="$HOME/.config/skillshare/hooks/scripts/check-ps1-encoding.py"; command -v python3 >/dev/null && [ -f "$s" ] && exec python3 "$s" --hook; exit 0'
+              timeout: 10
+  codex:
+    events:
+      PostToolUse:
+        - matcher: Bash|apply_patch
+          hooks:
+            - type: command
+              command: 's="$HOME/.config/skillshare/hooks/scripts/check-ps1-encoding.py"; command -v python3 >/dev/null && [ -f "$s" ] && exec python3 "$s" --hook; exit 0'
+              timeout: 10
+  pi:
+    code: |
+      import { spawnSync } from "node:child_process";
+      import { homedir } from "node:os";
+      import { join } from "node:path";
+      import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+      const script = join(homedir(), ".config/skillshare/hooks/scripts/check-ps1-encoding.py");
+
+      export default function (pi: ExtensionAPI) {
+        pi.on("tool_result", async (event, ctx) => {
+          if (!["write", "edit", "bash", "powershell", "codemode"].includes(event.toolName)) return;
+          const input = JSON.stringify({ cwd: ctx.cwd, tool_input: event.input });
+          if (!/\.ps[md]?1/i.test(input)) return;
+          const check = spawnSync("python3", [script, "--hook"], {
+            input, encoding: "utf8", timeout: 10_000, env: { ...process.env, PYTHONUTF8: "1" },
+          });
+          // 沒有 script 時 python3 也是 exit 2，所以要看是不是它印的
+          if (check.status !== 2 || !check.stderr.includes("BOM")) return;
+          // 只回 content 的話 pi 會丟掉 structuredContent（bash 的 exit_code），codemode 的腳本會走錯分支
+          return {
+            content: [...event.content, { type: "text", text: check.stderr }],
+            structuredContent: event.structuredContent,
+          };
+        });
+      }
+  opencode:
+    package:
+      package.json: |
+        {
+          "name": "ps1-encoding",
+          "version": "1.0.0",
+          "type": "module",
+          "private": true,
+          "exports": { "./server": "./index.ts" },
+          "dependencies": { "@opencode/plugin": "^2.0.0" }
+        }
+      index.ts: |
+        import { spawnSync } from "node:child_process";
+        import { homedir } from "node:os";
+        import { join, resolve } from "node:path";
+        import { Plugin } from "@opencode/plugin";
+
+        const script = join(homedir(), ".config/skillshare/hooks/scripts/check-ps1-encoding.py");
+
+        export default Plugin.define({
+          id: "ps1-encoding",
+          setup: async (ctx) => {
+            const cwd = ctx.location.directory ?? ctx.location.project.directory;
+            await ctx.tool.hook("execute.after", (event) => {
+              if (event.status !== "completed" || ["read", "grep", "glob", "list"].includes(event.tool)) return;
+              // shell 可以帶 workdir，相對路徑從那裡算
+              const input = JSON.stringify({ cwd: resolve(cwd, event.input?.workdir ?? "."), tool_input: event.input });
+              if (!/\.ps[md]?1/i.test(input)) return;
+              const check = spawnSync("python3", [script, "--hook"], {
+                input, encoding: "utf8", timeout: 10_000, env: { ...process.env, PYTHONUTF8: "1" },
+              });
+              // 沒有 script 時 python3 也是 exit 2，所以要看是不是它印的
+              if (check.status !== 2 || !check.stderr.includes("BOM")) return;
+              const content = event.result.content;
+              if (content === undefined) return;
+              event.result = {
+                ...event.result,
+                content: typeof content === "string"
+                  ? content + "\n" + check.stderr
+                  : [...content, { type: "text", text: check.stderr }],
+              };
+            });
+          },
+        });

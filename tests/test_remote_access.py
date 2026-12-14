@@ -732,6 +732,40 @@ elif action == "stop":
     if "$keep = $false" in script and has("task"):
         (st / "task").unlink()
     print(f"was_running={was}")
+elif action.startswith("cua-"):
+    # 那台的 Cua：workspace（up 開的）、daemon（mine／foreign）、cua/（sftp 放上去的檔案）、
+    # cua-error（cua-up 或 cua-probe 要回的錯誤，內容是「動作 錯誤」）、cua-reply（tool 回的 {code, out, err, png}）
+    import json, re, shutil
+    if read("cua-error").split()[:1] == [action]:
+        print("error=" + read("cua-error").split()[1]); sys.exit(1)
+    if action == "cua-probe":
+        print("state=" + ("none" if not has("workspace") else read("daemon") or "dead"))
+    elif action == "cua-up":
+        (st / "workspace").write_text("")
+        print("daemon=" + {"mine": "running", "foreign": "foreign"}.get(read("daemon"), "started"))
+        if not has("daemon"):
+            (st / "daemon").write_text("mine")
+    elif action == "cua-call":
+        typed = re.search(r'pane run \$CallPane "\$Run (.*?)"', script).group(1)
+        with open(st / "typed", "a") as f:
+            f.write(typed + "\n")
+        infile = st / "cua" / (typed.split()[1] + ".in")
+        (st / "got").write_bytes(infile.read_bytes())
+        infile.unlink()
+        if os.environ.get("FAKE_CUA_DROP"):  # tool 跑了，結果傳回來之前 ssh 斷線
+            sys.exit(255)
+        reply = {"code": 0, "out": "{}", **json.loads(read("cua-reply") or "{}")}
+        for k in ("out", "err", "png"):
+            print(k + "=" + base64.b64encode(reply.get(k, "").encode()).decode())
+        print("code=%s" % reply["code"])
+    elif action == "cua-down":
+        was = int(has("workspace"))
+        if read("daemon") == "mine":
+            (st / "daemon").unlink()
+        if was:
+            (st / "workspace").unlink()
+        shutil.rmtree(st / "cua", ignore_errors=True)
+        print(f"others={int(has('daemon'))}\nwas_running={was}\nclean=1")
 """
 
 # 假 sftp：`sftp -b - <host>` 從 stdin 讀批次指令，put 的檔案內容放到那台的 keyfile；argv 記在 calls
@@ -748,7 +782,10 @@ if os.environ.get("FAKE_SFTP_FAIL"):
     sys.exit(1)
 for line in sys.stdin:
     words = shlex.split(line)
-    if words[:1] == ["put"]:
+    if words[:1] == ["put"] and words[2].startswith(".remote-access-cua/"):
+        (st / "cua").mkdir(exist_ok=True)
+        (st / "cua" / words[2].rsplit("/", 1)[1]).write_bytes(Path(words[1]).read_bytes())
+    elif words[:1] == ["put"]:
         (st / "keyfile").write_text(Path(words[1]).read_text())
         (st / "putfrom").write_text(words[1])
 """
@@ -828,8 +865,18 @@ class ServeFixture(unittest.TestCase):
             "FAKE_STATE": str(self.base),
             "REMOTE_ACCESS_MCP_FILE": str(self.mcp_file),
             "EXPOSE_PORT_PROBE_INTERVAL": "0",
-            "WINDOWS_MCP_AUTH_KEY": SERVE_KEY,
+            "WINDOWS_MCP_AUTH_KEY": "env-key-is-ignored-0123",  # 不讀環境變數：放錯的值
         }
+        self.set_key("WINDOWS_MCP_AUTH_KEY", SERVE_KEY)
+
+    def set_key(self, name, value):
+        """改 HOME 底下 auth.env 裡 name 那行；value=None 刪掉。"""
+        path = Path(self.env["HOME"]) / ".config" / "windows-mcp" / "auth.env"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = [l for l in (path.read_text().splitlines() if path.exists() else []) if not l.startswith(f"export {name}=")]
+        if value is not None:
+            lines.append(f"export {name}='{value}'")
+        path.write_text("".join(l + "\n" for l in lines))
 
     def ps_rows(self, *args):
         code, out = self.run_cli([*PS, *args])
@@ -954,17 +1001,18 @@ class ServeTest(ServeFixture):
 
     def test_up_restarts_when_running_server_has_another_key(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "rotated-key-9876543210"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", "rotated-key-9876543210")
         code, out = self.run_cli([*UP, "windows-mcp", "box"])
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read("config"), "rotated-key-9876543210")
 
     def test_up_reads_key_from_key_env(self):
-        self.env.pop("WINDOWS_MCP_AUTH_KEY")
-        self.env["CLIENT_KEY"] = "client-key-0123456789"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
+        self.set_key("CLIENT_KEY", "client-key-0123456789")
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
         self.assertEqual(code, 1, out)
-        self.assertIn("WINDOWS_MCP_AUTH_KEY", out)
+        self.assertIn("auth.env 沒有 WINDOWS_MCP_AUTH_KEY", out)
+        self.assertIn("remote-access key init", out)
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task", "--key-env", "CLIENT_KEY"])
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read("config"), "client-key-0123456789")
@@ -1159,21 +1207,21 @@ class ServeTest(ServeFixture):
 
     def test_ps_without_key_still_lists_but_says_not_verified(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
-        self.env.pop("WINDOWS_MCP_AUTH_KEY")
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
         rows, out = self.ps_rows()
-        self.assertEqual(rows[0][-2:], ["沒驗證（WINDOWS_MCP_AUTH_KEY", "沒設）"], out)
+        self.assertEqual(rows[0][-3:], ["沒驗證（auth.env", "沒有", "WINDOWS_MCP_AUTH_KEY）"], out)
 
     def test_ps_reports_failed_verification_without_touching_host(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
-        self.env["WINDOWS_MCP_AUTH_KEY"] = "rotated-key-9876543210"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", "rotated-key-9876543210")
         rows, out = self.ps_rows()
         self.assertEqual(rows[0][-1], "沒通過", out)
         self.assertEqual(self.read("config"), SERVE_KEY)
         self.assertEqual(self.read("scripts").count("# remote-access:start"), 1)
 
     def test_ps_verifies_with_key_env(self):
-        self.env.pop("WINDOWS_MCP_AUTH_KEY")
-        self.env["CLIENT_KEY"] = "client-key-0123456789"
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
+        self.set_key("CLIENT_KEY", "client-key-0123456789")
         self.run_cli([*UP, "windows-mcp", "box", "--create-task", "--key-env", "CLIENT_KEY"])
         rows, out = self.ps_rows("--key-env", "CLIENT_KEY")
         self.assertEqual(rows[0][-1], "通過", out)
@@ -1317,7 +1365,7 @@ class BrowserTest(ServeFixture):
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
-        del self.env["WINDOWS_MCP_AUTH_KEY"]  # browser 不用 key
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)  # browser 不用 key
         (self.state / "task").write_text("")
         (self.state / "cdp-id").write_text(self.CDP_ID)
 
@@ -1456,7 +1504,7 @@ class BrowserMultiHostTest(ServeFixture):
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
-        del self.env["WINDOWS_MCP_AUTH_KEY"]
+        self.set_key("WINDOWS_MCP_AUTH_KEY", None)
         for host, cdp in (("box", "box-1111"), ("laptop", "laptop-3333")):
             st = self.base / host
             st.mkdir(exist_ok=True)
@@ -1562,7 +1610,7 @@ class BrowserMultiHostTest(ServeFixture):
         self.assertIn("1–65535", out)
 
     def test_local_port_only_for_forward(self):
-        self.env["WINDOWS_MCP_AUTH_KEY"] = SERVE_KEY
+        self.set_key("WINDOWS_MCP_AUTH_KEY", SERVE_KEY)
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--local-port", "18050"])
         self.assertEqual(code, 1, out)
         self.assertIn("--local-port 只用在 forward", out)
@@ -1579,6 +1627,8 @@ class KeyTest(ServeFixture):
     def setUp(self):
         super().setUp()
         self.auth_env = Path(self.env["HOME"]) / ".config" / "windows-mcp" / "auth.env"
+        self.auth_env.unlink()  # key init 從沒有 auth.env（和它的資料夾）開始
+        self.auth_env.parent.rmdir()
         # 只有 box 是 Windows；其他 host 的 ssh 連不上
         self.env["FAKE_ONLY_HOST"] = "box"
 
@@ -1594,7 +1644,7 @@ class KeyTest(ServeFixture):
         self.assertEqual(self.auth_env.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.auth_env.parent.stat().st_mode & 0o777, 0o700)
         self.assertNotIn(key, out)
-        self.assertIn("重開 session", out)
+        self.assertIn("不用重開 session", out)
 
     def test_init_does_not_overwrite_without_force(self):
         self.run_cli([*KEY_CMD, "init"])
@@ -1631,10 +1681,17 @@ class KeyTest(ServeFixture):
 
     def up_with_saved_key(self, name="WINDOWS_MCP_AUTH_KEY"):
         self.run_cli([*KEY_CMD, "init", "--key-env", name])
-        self.env[name] = self.saved(name)
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task", "--key-env", name])
         self.assertEqual(code, 0, out)
         self.assertEqual(self.read("config"), self.saved(name))
+
+    def test_up_ignores_stale_env_key(self):
+        # session 環境變數是 rotate 前的舊 key，auth.env 已經換新
+        self.run_cli([*KEY_CMD, "init"])
+        self.env["WINDOWS_MCP_AUTH_KEY"] = "stale-key-0123456789"
+        code, out = self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read("config"), self.saved())
 
     def test_rotate_saves_new_key_and_syncs_connected_machines(self):
         self.up_with_saved_key()
@@ -1645,7 +1702,7 @@ class KeyTest(ServeFixture):
         self.assertNotEqual(new, old)
         self.assertEqual(self.read("config"), new)
         self.assertIn("box", out)
-        self.assertIn("重開 session", out)
+        self.assertIn("不用重開 session", out)
         self.assertEqual(self.auth_env.stat().st_mode & 0o777, 0o600)
         for where in (out, self.read("calls"), self.read("scripts")):
             self.assertNotIn(new, where)
@@ -1663,7 +1720,6 @@ class KeyTest(ServeFixture):
                 new = self.saved()
                 self.assertNotEqual(new, old)
                 self.assertEqual(self.read("config"), new)
-                self.env["WINDOWS_MCP_AUTH_KEY"] = new
 
     def test_rotate_leaves_machines_using_another_key_alone(self):
         self.up_with_saved_key("CLIENT_KEY")
@@ -1715,6 +1771,148 @@ class KeyTest(ServeFixture):
         self.assertEqual(code, 1, out)
         # 新 key 已經存下來：重跑 up 就能補
         self.assertIn("up windows-mcp box", out)
+
+
+# ==========================================================================
+# mode: herdr（Cua）：經那台 herdr 的 pane 呼叫
+# ==========================================================================
+
+class CuaTest(ServeFixture):
+    def up(self):
+        code, out = self.run_cli([*UP, "cua", "box"])
+        self.assertEqual(code, 0, out)
+        return out
+
+    def call(self, *args):
+        result = subprocess.run([sys.executable, str(ENTRY), "call", "cua", "box", *args],
+                                env=self.env, capture_output=True, timeout=30)
+        return result.returncode, result.stdout.decode(), result.stderr.decode()
+
+    def reply(self, **reply):
+        (self.state / "cua-reply").write_text(json.dumps(reply))
+
+    def recorded(self):
+        path = Path(self.env["HOME"]) / ".local" / "state" / "remote-access" / "connected"
+        return path.read_text() if path.exists() else ""
+
+    def test_up_twice_ps_down(self):
+        self.assertIn("起好了", self.up())
+        self.assertTrue((self.state / "cua" / "run.ps1").read_bytes().isascii())  # Windows PowerShell 照 Big5 讀 .ps1
+        self.assertIn("已經起好", self.up())
+        code, out = self.run_cli([*PS])
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"cua +box +herdr +herdr:remote-access-cua +- +在跑")
+        code, out = self.run_cli([*DOWN, "cua", "box"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("已收乾淨", out)
+        self.assertFalse(self.has("daemon") or self.has("workspace") or self.has("cua"))
+        self.assertEqual(self.recorded(), "")
+        code, out = self.run_cli([*DOWN, "cua", "box"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("本來就沒開", out)
+
+    def test_daemon_started_by_someone_else_is_borrowed_and_left_running(self):
+        (self.state / "daemon").write_text("foreign")
+        self.assertIn("不是這支起的", self.up())
+        code, out = self.run_cli([*DOWN, "cua", "box"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("沒有動它", out)
+        self.assertEqual(self.read("daemon"), "foreign")
+
+    def test_up_says_why_it_cannot_start_and_leaves_nothing(self):
+        for error, words in (("cua-probe noherdr", "找不到 herdr"), ("cua-probe session0", "session 0"),
+                             ("cua-up nocua", "沒裝 Cua"), ("cua-up elevated", "系統管理員")):
+            with self.subTest(error=error):
+                (self.state / "cua-error").write_text(error)
+                code, out = self.run_cli([*UP, "cua", "box"])
+                self.assertEqual(code, 1, out)
+                self.assertIn(words, out)
+                self.assertFalse(self.has("cua"))
+                self.assertEqual(self.recorded(), "")
+
+    def test_up_fails_when_the_daemon_rejects_calls(self):
+        self.reply(code=1, out="connection rejected")
+        code, out = self.run_cli([*UP, "cua", "box"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("connection rejected", out)
+        self.assertFalse(self.has("workspace"))
+
+    def test_call_keeps_text_intact_and_out_of_command_lines(self):
+        self.up()
+        text = "中文 \"雙\" '單' $HOME `id` $(id) %PATH% C:\\路徑\\n; & | 😀\n第二行"
+        answer = json.dumps({"tree": text * 2000}, ensure_ascii=False, indent=1)
+        self.reply(out=answer)
+        (self.state / "calls").unlink()
+        (self.state / "scripts").unlink()
+        code, out, err = self.call("set_value", json.dumps({"value": text}, ensure_ascii=False))
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, answer)
+        self.assertEqual(json.loads(self.read("got")), {"value": text})
+        self.assertRegex(self.read("typed").splitlines()[-1], r"^call [0-9a-f]{16} set_value$")
+        self.assertNotIn("雙", self.read("calls") + self.read("scripts"))
+
+    def test_call_without_json_sends_empty_object(self):
+        self.up()
+        self.assertEqual(self.call("list_windows")[0], 0)
+        self.assertEqual(self.read("got"), "{}")
+
+    def test_call_tool_error_goes_to_stderr(self):
+        self.up()
+        for reply in ({"out": "找不到視窗"}, {"out": "", "err": "找不到視窗"}):
+            self.reply(code=64, **reply)
+            self.assertEqual(self.call("click"), (1, "", "找不到視窗\n"))
+
+    def test_call_says_unknown_when_ssh_drops_after_the_tool_ran(self):
+        self.up()
+        self.env["FAKE_CUA_DROP"] = "1"
+        code, out, err = self.call("click", '{"pid": 1}')
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(self.read("got"), '{"pid": 1}')
+        self.assertIn("不知道有沒有執行：先重讀畫面，不要直接重送", err)
+
+    def test_call_that_never_ran_does_not_say_unknown(self):
+        self.up()
+        (self.state / "cua-error").write_text("cua-call notrun")
+        self.assertNotIn("不知道有沒有執行", self.call("click")[2])
+
+    def test_commands_fit_in_cmd_exe(self):
+        # sshd 用 cmd.exe /c 跑，上限 8191 字元
+        self.up()
+        self.call("t" * 64, "{}", "--screenshot", str(Path(self.tmp.name) / "s.png"))
+        self.run_cli([*DOWN, "cua", "box"])
+        for action in ("probe", "up", "call", "down"):
+            self.assertIn(f"# remote-access:cua-{action}\n", self.read("scripts"))
+        lengths = [len(l.split(" box ", 1)[1]) for l in self.read("calls").splitlines() if " powershell " in l]
+        self.assertLess(max(lengths), 7900)
+
+    def test_call_checks_screenshot_folder_before_running(self):
+        self.up()
+        before = self.read("calls")
+        code, out, err = self.call("click", "{}", "--screenshot", str(Path(self.tmp.name) / "nope" / "s.png"))
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("資料夾要先存在", err)
+        self.assertEqual(self.read("calls"), before)
+
+    def test_call_saves_screenshot(self):
+        self.up()
+        shot = Path(self.tmp.name) / "shot.png"
+        self.reply(png="PNG")
+        self.assertEqual(self.call("get_window_state", "{}", "--screenshot", str(shot))[0], 0)
+        self.assertEqual(shot.read_text(), "PNG")
+        self.assertTrue(self.read("typed").splitlines()[-1].endswith(" -Shot"))
+
+    def test_call_refuses_bad_input_before_touching_the_host(self):
+        code, _, err = self.call("list_windows")
+        self.assertEqual(code, 1)
+        self.assertIn("up cua box", err)
+        self.assertFalse(self.has("calls"))
+        self.up()
+        before = self.read("calls")
+        for args, words in ((["x; calc"], "tool 名稱"), (["click", "{oops"], "不是 JSON"), (["click", "[1]"], "JSON object")):
+            code, out, err = self.call(*args)
+            self.assertEqual((code, out), (1, ""))
+            self.assertIn(words, err)
+        self.assertEqual(self.read("calls"), before)
 
 
 if __name__ == "__main__":

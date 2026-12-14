@@ -62,3 +62,7 @@ services:
     # stdio 的 MCP，mcp.yaml 沒有網址可以對；它寫死 127.0.0.1:9222（mcp.yaml），轉到 9222 時才算接上它
     mcp: chrome-devtools
     mcp_local_port: 9222
+  cua:
+    # Cua Driver（windows-access 的 cua.md）。沒有 port：一般權限的常駐程式拒絕 ssh 來的呼叫，
+    # 改在那台 herdr 的 pane 裡跑。做法在 scripts/remote_access_cua.py
+    mode: herdr
