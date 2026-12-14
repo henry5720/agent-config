@@ -30,7 +30,7 @@ description: 接瀏覽器：自己的 headless、使用者的獨立 profile（�
 
 `remote-access up browser <host>` 每台各挑一個本機 port（18000–18099），所以好幾台的獨立 profile 能同時接。session 名稱一律用那台的 Host（ssh config 的 Host），每個指令都帶 `-s=<host>`，結果就是那台的。每台照這幾步：
 
-1. `remote-access up browser <host>`，從它印的 `網址：http://127.0.0.1:<port>/json/version`（或 `已經起好：…`）拿 `<port>`。之後忘了就 `remote-access ps`，`browser <host>` 那行第四欄就是。
+1. `remote-access up browser <host>`，從它印的 `網址：http://127.0.0.1:<port>/json/version`（或 `已經起好：…`）拿 `<port>`。之後忘了就 `remote-access ps browser <host>`，第四欄就是。
 2. `playwright-cli -s=<host> attach --cdp=http://127.0.0.1:<port>`。完成條件：`playwright-cli -s=<host> tab-list` 列得出那台的分頁。
 3. 開新分頁做事：`playwright-cli -s=<host> tab-new <網址>`，之後照 `playwright-cli` skill 操作，都帶 `-s=<host>`。
 4. 收：`playwright-cli -s=<host> detach`，再 `remote-access down browser <host>`。完成條件：`down` 印 `已收乾淨` 或 `本來就沒開`，那台的 Chrome 和分頁留給使用者。

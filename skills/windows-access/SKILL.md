@@ -67,7 +67,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 - **key**：agent 這台第一次用先跑 `remote-access key init`（key 存在 `~/.config/windows-mcp/auth.env`）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
 - **起好之後**：用 `windows-mcp` 的工具、`host` 帶那台，先跑 `Screenshot`。session 裡的 `windows-mcp` 只有 `list_hosts` 時打 `/mcp` 重連一次。
-- **同時接幾台都可以**，全部用同一筆 `windows-mcp`，每次呼叫帶 `host` 分台；`list_hosts`（或 `remote-access ps`）看接著哪幾台。
+- **同時接幾台都可以**，全部用同一筆 `windows-mcp`，每次呼叫帶 `host` 分台；`list_hosts` 看接著哪幾台（會連到每一台，有客戶機器時先問）；只看一台用 `remote-access ps windows-mcp <host>`。
 - **key 要作廢**（用聊天訊息交過、懷疑外洩）：`remote-access key rotate`。
 - **`找不到 windows-mcp`**：照〈第一次安裝〉。
 

@@ -8,7 +8,7 @@ Cua 沒有 port，一般權限的常駐程式又會拒絕 ssh 來的呼叫：Ope
   這台 ─sftp→ <id>.in ─ssh→ herdr pane run → run.ps1 → cua-driver call → <id>.out/.err/.exit ─ssh（base64）→ 這台
 
 打進 pane 的只有固定字串、亂數 id、驗過格式的 tool 名稱。JSON 只走檔案，不進任何指令列。
-檔案都在那台的 ~\.remote-access\cua，down 刪掉。常駐程式是不是這支起的，看它的上層行程是不是自己那個 tab 的 shell。
+檔案都在那台的 ~\.remote-access-cua，down 刪掉。常駐程式是不是這支起的，看它的上層行程是不是自己那個 tab 的 shell。
 
 tool 的 JSON 印在 stdout；失敗時訊息印在 stderr、exit 1。
 """
@@ -31,8 +31,9 @@ from remote_access_service import die, recorded, resolve, set_recorded, win
 
 LABEL = "remote-access-cua"
 # 打進 herdr pane、Start-Process 的參數
-TOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
-CALL_TIMEOUT = 120
+TOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+# 加上 sftp 20 秒、ssh 多等的 30 秒仍在 Claude Code 的 Bash 預設 120 秒內，逾時的訊息才送得到
+CALL_TIMEOUT = 60
 
 # 在 pane 裡（一般權限、桌面 session）跑的腳本，只能有 ASCII。
 # 用 Start-Process 直接把檔案接到 stdin／stdout：內容不經 PowerShell 的編碼轉換
@@ -66,11 +67,10 @@ PRELUDE = r"""
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $Label = '@LABEL@'
-$Dir = Join-Path $HOME '.remote-access\cua'
-$Run = 'powershell -NoProfile -ExecutionPolicy Bypass -File .remote-access\cua\run.ps1'
+$Dir = Join-Path $HOME '.remote-access-cua'
+$Run = 'powershell -NoProfile -ExecutionPolicy Bypass -File .remote-access-cua\run.ps1'
 if (-not (Get-Command herdr -ErrorAction SilentlyContinue)) { 'error=noherdr'; exit 1 }
-$All = @(Get-CimInstance Win32_Process)
-$Srv = @($All | Where-Object { $_.Name -eq 'herdr.exe' -and $_.CommandLine -match '\sserver\s*$' })
+$Srv = @(Get-CimInstance Win32_Process -Filter "Name='herdr.exe'" | Where-Object { $_.CommandLine -match '\sserver\s*$' })
 if (-not $Srv.Count) { 'error=noserver'; exit 1 }
 if (@($Srv | Where-Object { $_.SessionId -eq 0 }).Count) { 'error=session0'; exit 1 }
 # 這裡的輸出會被呼叫端接走，錯誤直接寫到 stdout
@@ -90,13 +90,13 @@ function Find {
   $script:CallPane = @($panes | Where-Object { $_.tab_id -ne $DaemonTab })[0].pane_id
 }
 function Daemons { @(Get-CimInstance Win32_Process -Filter "Name='cua-driver.exe'" | Where-Object { $_.CommandLine -match '\sserve(\s|$)' }) }
-# @(Mine)：上層行程是 DaemonPane 的 shell 的才是這支起的
+# @(Mine)：上層行程是 DaemonPane 的 shell 的才是這支起的。shell 要比它早開：排除 shell 剛好用到別人已結束的上層行程的 pid
 function Mine {
   if (-not $DaemonPane) { return }
   $shell = (Api pane process-info --pane $DaemonPane).process_info.shell_pid
   if (-not $shell) { return }
   $up = @{}; Get-CimInstance Win32_Process | ForEach-Object { $up[[int]$_.ProcessId] = [int]$_.ParentProcessId }
-  Daemons | Where-Object { $i = [int]$_.ProcessId; for ($n = 0; $n -lt 5 -and $i -and $i -ne $shell; $n++) { $i = $up[$i] }; $i -eq $shell }
+  Daemons | Where-Object { $i = [int]$_.ProcessId; for ($n = 0; $n -lt 5 -and $i -and $i -ne $shell; $n++) { $i = $up[$i] }; $i -eq $shell -and $_.CreationDate -gt (Get-Process -Id $shell).StartTime }
 }
 """
 
@@ -149,9 +149,6 @@ if ($mine.Count) {
 }
 if ($Ws) { $null = Api workspace close $Ws }
 for ($i = 0; $i -lt 10 -and (Test-Path -LiteralPath $Dir); $i++) { Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction SilentlyContinue; if ($i) { Start-Sleep -Milliseconds 500 } }
-# 上一層是空的才刪
-$parent = Split-Path $Dir
-if ((Test-Path -LiteralPath $parent) -and -not @(Get-ChildItem -LiteralPath $parent -Force).Count) { Remove-Item -LiteralPath $parent }
 Find
 $left = @(Daemons | Where-Object { $mine -contains $_.ProcessId }).Count
 "others=$(@(Daemons).Count)"
@@ -175,13 +172,15 @@ ERRORS = {
     "notup": f"workspace {LABEL} 不在了：重跑 up",
     "notrun": f"{CALL_TIMEOUT} 秒內 pane 沒有開始跑，這次呼叫已取消：在那台 herdr 看 {LABEL} 的 pane 是不是卡住",
     "slow": f"{CALL_TIMEOUT} 秒內沒跑完，可能已經執行了一部分：先重讀畫面，不要直接重送",
-    "timeout": "ssh 逾時，不知道有沒有執行：先重讀畫面，不要直接重送",
+    "timeout": "ssh 逾時",
 }
+UNKNOWN = "不知道有沒有執行：先重讀畫面，不要直接重送"
 
 
 def send(host, action, body, timeout=90, **values):
     """在那台（ssh 那邊）跑一段；回 {key: value}，失敗時有 error。"""
-    script = f"# remote-access:cua-{action}\n" + PRELUDE + body
+    # 去掉整行註解和縮排：編碼後的指令不能超過 cmd.exe 的 8191 字元
+    script = f"# remote-access:cua-{action}\n" + re.sub(r"(?m)^ *(#.*\n)?", "", PRELUDE + body)
     for k, v in {"LABEL": LABEL, **values}.items():
         script = script.replace(f"@{k}@", v)
     code, out = win(host, script, timeout=timeout)
@@ -197,15 +196,18 @@ def reason(error):
 
 
 def put(host, name, text):
-    """經 sftp 放到那台的 ~/.remote-access/cua/<name>。同 put_key，不走 PowerShell 的 stdin。"""
+    """經 sftp 放到那台的 ~/.remote-access-cua/<name>。同 put_key，不走 PowerShell 的 stdin。"""
     with tempfile.TemporaryDirectory() as d:
         local = Path(d) / "file"
         local.write_text(text, encoding="ascii")
-        p = subprocess.run(
-            ["sftp", "-q", "-b", "-", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host],
-            input=f'-mkdir .remote-access\n-mkdir .remote-access/cua\nput "{local}" .remote-access/cua/{name}\n',
-            capture_output=True, text=True, errors="replace",
-        )
+        try:
+            p = subprocess.run(
+                ["sftp", "-q", "-b", "-", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host],
+                input=f'-mkdir .remote-access-cua\nput "{local}" .remote-access-cua/{name}\n',
+                capture_output=True, text=True, errors="replace", timeout=20,
+            )
+        except subprocess.TimeoutExpired:
+            return False
     return p.returncode == 0
 
 
@@ -218,15 +220,18 @@ def call(host, tool, params, shot=False):
     out = send(host, "call", CALL, timeout=CALL_TIMEOUT + 30,
                ID=call_id, TOOL=tool, SHOT=" -Shot" if shot else "", TIMEOUT=str(CALL_TIMEOUT))
     if "error" in out:
-        return reason(out["error"]), b"", b""
+        error = out["error"]
+        # 那台自己回報的錯誤才知道有沒有執行；ssh 斷線、逾時時 tool 可能已經跑了
+        return reason(error) if error in ERRORS and error != "timeout" else f"{reason(error)}。{UNKNOWN}", b"", b""
     try:
         stdout, stderr, png = (base64.b64decode(out.get(k, ""), validate=True) for k in ("out", "err", "png"))
-    except binascii.Error:
-        return "那台回的內容不完整，不知道有沒有執行：先重讀畫面，不要直接重送", b"", b""
-    if out.get("code") != "0":
+        code = out["code"]
+    except (binascii.Error, KeyError):
+        return f"那台回的內容不完整，{UNKNOWN}", b"", b""
+    if code != "0":
         # Cua 的錯誤有時在 stdout、有時在 stderr
         text = b"\n".join(s.strip() for s in (stdout, stderr) if s.strip()).decode("utf-8", "replace")
-        return text or f"cua-driver exit {out.get('code', '?')}，沒有訊息", b"", b""
+        return text or f"cua-driver exit {code}，沒有訊息", b"", b""
     return "", stdout, png
 
 
@@ -265,25 +270,25 @@ def cmd_up(args):
 
 def cmd_down(args):
     if args.dry_run:
-        say(f"[dry-run] {args.host}：停自己起的 cua-driver、關 herdr workspace {LABEL}、刪 ~\\.remote-access\\cua")
+        say(f"[dry-run] {args.host}：停自己起的 cua-driver、關 herdr workspace {LABEL}、刪 ~\\.remote-access-cua")
         return
     out = send(args.host, "down", DOWN)
     if out.get("clean") != "1":
-        die(f"{args.host} 還沒收乾淨：{reason(out.get('error', f'workspace {LABEL}、自己起的 cua-driver 或 ~/.remote-access/cua 還在'))}。重跑 down 也安全")
+        die(f"{args.host} 還沒收乾淨：{reason(out.get('error', f'workspace {LABEL}、自己起的 cua-driver 或 ~/.remote-access-cua 還在'))}。重跑 down 也安全")
     set_recorded(args.service, args.host, False)
     say(f"{args.service} 在 {args.host} " + ("已收乾淨" if out.get("was_running") == "1" else "本來就沒開"))
     if out.get("others", "0") != "0":
         say("那台還有別人起的 cua-driver，沒有動它")
 
 
-def ps_state(svc, host):
+def ps_state(host):
     """給 ps 的一列：回 (位置, 不能用的原因)。"""
     out = send(host, "probe", PROBE, timeout=float(os.environ.get("REMOTE_ACCESS_PROBE_TIMEOUT", "15")))
     where = f"herdr:{LABEL}"
     if "error" in out:
         error = out["error"]
         return where, "逾時" if error == "timeout" else reason(error) if error in ERRORS else "ssh 連不上"
-    return where, {"mine": "", "foreign": ""}.get(out.get("state"), "沒在跑")
+    return where, "" if out.get("state") in ("mine", "foreign") else "沒在跑"
 
 
 def main(argv, prog):
@@ -308,6 +313,10 @@ def main(argv, prog):
         sys.exit(f"參數不是 JSON：{e}")
     if not isinstance(params, dict):
         sys.exit("參數要是 JSON object，例如 '{\"pid\": 123}'")
+    # 先看存不存得了：tool 跑完才發現的話，重跑會再做一次動作
+    shot = Path(args.screenshot or "x.png")
+    if shot.is_dir() or not shot.parent.is_dir():
+        sys.exit(f"--screenshot 存不了：{shot} 要是檔案，資料夾要先存在")
     error, stdout, png = call(args.host, args.tool, params, bool(args.screenshot))
     if error:
         sys.exit(error)
@@ -316,4 +325,4 @@ def main(argv, prog):
     if args.screenshot:
         if not png:
             sys.exit(f"{args.tool} 沒有回截圖，沒寫 {args.screenshot}")
-        Path(args.screenshot).write_bytes(png)
+        shot.write_bytes(png)

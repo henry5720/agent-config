@@ -752,6 +752,8 @@ elif action.startswith("cua-"):
         infile = st / "cua" / (typed.split()[1] + ".in")
         (st / "got").write_bytes(infile.read_bytes())
         infile.unlink()
+        if os.environ.get("FAKE_CUA_DROP"):  # tool 跑了，結果傳回來之前 ssh 斷線
+            sys.exit(255)
         reply = {"code": 0, "out": "{}", **json.loads(read("cua-reply") or "{}")}
         for k in ("out", "err", "png"):
             print(k + "=" + base64.b64encode(reply.get(k, "").encode()).decode())
@@ -780,7 +782,7 @@ if os.environ.get("FAKE_SFTP_FAIL"):
     sys.exit(1)
 for line in sys.stdin:
     words = shlex.split(line)
-    if words[:1] == ["put"] and "/cua/" in words[2]:
+    if words[:1] == ["put"] and words[2].startswith(".remote-access-cua/"):
         (st / "cua").mkdir(exist_ok=True)
         (st / "cua" / words[2].rsplit("/", 1)[1]).write_bytes(Path(words[1]).read_bytes())
     elif words[:1] == ["put"]:
@@ -1859,6 +1861,37 @@ class CuaTest(ServeFixture):
         for reply in ({"out": "找不到視窗"}, {"out": "", "err": "找不到視窗"}):
             self.reply(code=64, **reply)
             self.assertEqual(self.call("click"), (1, "", "找不到視窗\n"))
+
+    def test_call_says_unknown_when_ssh_drops_after_the_tool_ran(self):
+        self.up()
+        self.env["FAKE_CUA_DROP"] = "1"
+        code, out, err = self.call("click", '{"pid": 1}')
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(self.read("got"), '{"pid": 1}')
+        self.assertIn("不知道有沒有執行：先重讀畫面，不要直接重送", err)
+
+    def test_call_that_never_ran_does_not_say_unknown(self):
+        self.up()
+        (self.state / "cua-error").write_text("cua-call notrun")
+        self.assertNotIn("不知道有沒有執行", self.call("click")[2])
+
+    def test_commands_fit_in_cmd_exe(self):
+        # sshd 用 cmd.exe /c 跑，上限 8191 字元
+        self.up()
+        self.call("t" * 64, "{}", "--screenshot", str(Path(self.tmp.name) / "s.png"))
+        self.run_cli([*DOWN, "cua", "box"])
+        for action in ("probe", "up", "call", "down"):
+            self.assertIn(f"# remote-access:cua-{action}\n", self.read("scripts"))
+        lengths = [len(l.split(" box ", 1)[1]) for l in self.read("calls").splitlines() if " powershell " in l]
+        self.assertLess(max(lengths), 7900)
+
+    def test_call_checks_screenshot_folder_before_running(self):
+        self.up()
+        before = self.read("calls")
+        code, out, err = self.call("click", "{}", "--screenshot", str(Path(self.tmp.name) / "nope" / "s.png"))
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("資料夾要先存在", err)
+        self.assertEqual(self.read("calls"), before)
 
     def test_call_saves_screenshot(self):
         self.up()

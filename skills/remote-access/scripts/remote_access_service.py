@@ -758,7 +758,7 @@ def cua():
     return remote_access_cua
 
 
-PS_BY_MODE = {"serve": ps_serve, "forward": ps_forward, "herdr": lambda svc, host: cua().ps_state(svc, host)}
+PS_BY_MODE = {"serve": ps_serve, "forward": ps_forward, "herdr": lambda svc, host: cua().ps_state(host)}
 
 
 def running(service=None, host=None):
