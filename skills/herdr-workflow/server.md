@@ -9,14 +9,13 @@ Linux 已配置主機：`herdr machine add` 或 `--machine` 經 ssh 把遠端 se
 重開機後沒有 server，第一個開 herdr 的決定它的權限：
 
 - **預設**：勾了 herdr 的 Windows 由 dotfiles 註冊排程 `herdr-server`，使用者登入時以一般權限把 server 起在登入的 session。
-  pane 能用桌面：GUI、定位、剪貼簿。要管理員權限的操作改走自己的 ssh。
+  pane 能用桌面：GUI、剪貼簿。要管理員權限的操作改走自己的 ssh。
 - **例外**：重開機後還沒登入，就有人從別台 `--machine` 或 TUI 點那台：server 和每個 pane 都是 elevated、session 0。
 
 session 0 的 server 看得出來的症狀：
 
 - 使用者在那台桌面用一般 terminal 連 herdr：elevated server 拒絕 unelevated client（存取被拒）
 - pane 裡開的 GUI 程式桌面上看不到、windows-mcp 從 pane 起抓不到畫面、剪貼簿是分開的
-- pane 裡跑定位（PMS 打卡的 `gps.ps1`）只拿到 IP 推估，沒有 Wi‑Fi 定位
 - pane 裡走 junction 回「未受信任的掛接點」
 
 看到這些就照下一節換回來；要在 pane 用桌面、server 卻是 session 0 時，先跟使用者說，不在 session 0 的 pane 裡繞路。

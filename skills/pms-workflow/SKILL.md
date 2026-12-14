@@ -25,5 +25,5 @@ description: PMS 的個人用法：開、更新給 PM 看的追蹤單（「PMS �
 
 ## 找目標
 
-寫入前用名稱查出真實的 id 和目前 version：專案用 `get_my_context` 和專案名稱，工作用 `query_project`
+打卡照 [punch.md](punch.md) 找。其他寫入前用名稱查出真實的 id 和目前 version：專案用 `get_my_context` 和專案名稱，工作用 `query_project`
 （operation=work，帶 `projectId` 和 `query`）。名稱對不上時列出候選給使用者選，id 一律從查詢結果抄。
