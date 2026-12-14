@@ -8,21 +8,23 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 **shell 優先**：照這個順序，前一個做不到才往下：
 
 1. **shell**：讀檔、跑指令、查系統狀態。同一台用 PowerShell，別台用 `ssh <host>`。
-   繁中 Windows 的 PowerShell（5.1 和 7 都是）用 Big5 讀外部程式的輸出。程式輸出 UTF-8 時（多數新 CLI），script 開頭加這行，不然中文變亂碼、JSON 解析失敗：
+   繁中 Windows 的 PowerShell（5.1 和 7 都是）用 Big5 讀外部程式的輸出。程式輸出 UTF-8 時（多數新 CLI），script 開頭加這行，不然中文變亂碼、JSON 解析失敗。`.ps1` 內容只用 ASCII，有中文就存成 UTF-8 with BOM，不然 5.1 會讀錯：
 
    ```powershell
    [Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = New-Object Text.UTF8Encoding $false
    ```
 
+   ssh 進去預設是 cmd，herdr pane 是 PowerShell。指令含 `$`、引號或 `|` 就寫成 `.ps1`、scp 過去，用 `powershell -NoProfile -ExecutionPolicy Bypass -File <路徑>` 跑。
 2. **那台 herdr 的 pane**：指令要一般權限或登入的桌面時用。ssh 進 Windows 是 elevated、session 0，常見症狀是存取被拒、「未受信任的掛接點」、找不到其實裝了的程式。
    先照 `herdr-workflow` 的 server.md 確認 herdr server 的 `SessionId` ≥ 1，再從 agent 這台跑：
 
    ```bash
    ssh -n <host> "herdr workspace create --label <任務名> --no-focus"   # 回傳 .result.root_pane.pane_id
-   ssh -n <host> "herdr pane run <pane> \"<指令>\""                     # 指令複雜就 scp 一支 .ps1 過去跑
+   ssh -n <host> "herdr pane run <pane> \"<指令>\""
    ssh -n <host> "herdr pane read <pane>"
    ```
 
+   輸出超過一個畫面時，在 `.ps1` 裡用 `Set-Content -Encoding UTF8` 寫檔，再 `ssh -n <host> "type <檔案>"` 讀；在 pane 用 `>` 導出的檔會是亂碼。
    做完 `herdr workspace close` 自己開的那個。
 3. **computer use 工具**：要看畫面，或要點擊、打字。
 
@@ -78,10 +80,13 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 - **登入、輸入帳密或驗證碼**：帳密不經過 agent，交給使用者自己在那台輸入。
 - **測試開的視窗**：使用者說要關才關，裡面可能有沒存的東西。
-- **經 computer use 工具跑指令、改 registry、寫檔**（windows-mcp 的 `PowerShell`、`Registry`、`FileSystem`）：要使用者同意才用。
+- **改那台的東西**（registry、系統設定、使用者的檔案、停程式或服務）：不管走 ssh、pane 還是 computer use 工具，都要使用者同意。自己放的暫存腳本不算，用完刪掉。
+- **windows-mcp 的 `PowerShell`、`Registry`、`FileSystem` 寫入**：要使用者同意才用。
+- **客戶的機器**：走哪條路都一樣，每次跑指令前先問；使用者事先說好的範圍除外。
+- **有 RPA 在跑的機器**：會影響它操作的指令也不跑。
 
 使用者在那台旁邊、或用遠端桌面看著 agent 操作時，再加：
 
-- **輸入輪流**：同一時間只有一方動滑鼠鍵盤。使用者要動手時先停下，等使用者說好再繼續。
+- **輸入輪流**：同一時間只有一方動滑鼠鍵盤。使用者要動手時先停下，等使用者說好再繼續。Cua 用 `element_token` 的背景點擊不動滑鼠和焦點，不受這條限制，但避開使用者正在用的視窗。
 - **RPA 類程式在跑時**，agent 只截圖，不點擊、不打字。
 - **每次都要使用者同意**：寫入外部系統（例如存檔、送單）、`PowerShell`、`FileSystem` 寫入。同意一次只算那一次。
