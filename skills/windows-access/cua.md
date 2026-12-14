@@ -15,8 +15,7 @@
 2. 操作寫成 `.ps1`，scp 過去，在另一個 pane 用 `powershell -NoProfile -ExecutionPolicy Bypass -File <路徑>` 跑。每次都是「讀 → 點 → 再讀」：
 
    ```powershell
-   [Console]::OutputEncoding = [Text.Encoding]::UTF8          # Cua 輸出 UTF-8，Windows PowerShell 照系統編碼（Big5）讀，中文標題會弄壞 JSON
-   $OutputEncoding = New-Object Text.UTF8Encoding $false
+   [Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = New-Object Text.UTF8Encoding $false   # 原因見 SKILL.md〈shell 優先〉
    $cua = "$env:LOCALAPPDATA\Programs\Cua\cua-driver\bin\cua-driver.exe"
    function cua($tool, $in) { (($in | ConvertTo-Json -Compress) | & $cua call $tool 2>$null | Out-String) | ConvertFrom-Json }
 

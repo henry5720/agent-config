@@ -8,6 +8,12 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 **shell 優先**：照這個順序，前一個做不到才往下：
 
 1. **shell**：讀檔、跑指令、查系統狀態。同一台用 PowerShell，別台用 `ssh <host>`。
+   繁中 Windows 的 PowerShell（5.1 和 7 都是）用 Big5 讀外部程式的輸出。程式輸出 UTF-8 時（多數新 CLI），script 開頭加這行，不然中文變亂碼、JSON 解析失敗：
+
+   ```powershell
+   [Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = New-Object Text.UTF8Encoding $false
+   ```
+
 2. **那台 herdr 的 pane**：指令要一般權限或登入的桌面時用。ssh 進 Windows 是 elevated、session 0，常見症狀是存取被拒、「未受信任的掛接點」、找不到其實裝了的程式。
    先照 `herdr-workflow` 的 server.md 確認 herdr server 的 `SessionId` ≥ 1，再從 agent 這台跑：
 
