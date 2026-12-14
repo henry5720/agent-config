@@ -44,14 +44,14 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 
 ## 服務定義（up／ps／down）
 
-服務寫在這支 skill 的 `services.yaml`（現在有 windows-mcp、browser）時，一律用 CLI `~/.claude/skills/remote-access/scripts/remote-access`，不手動開 ssh、serve，參數看 `remote-access <子命令> --help`。`<host>` 是 ssh config 的 Host。CLI 經 ssh 送 PowerShell 到那台做事，那台不用有 skill 目錄（沒勾 agent-config 的 Windows 也行）。服務自己要的前置（安裝、key、MCP 設定）看服務的 skill。
+服務寫在這支 skill 的 `services.yaml`（現在有 windows-mcp、browser、cua）時，一律用 CLI `~/.claude/skills/remote-access/scripts/remote-access`，不手動開 ssh、serve，參數看 `remote-access <子命令> --help`。`<host>` 是 ssh config 的 Host。CLI 經 ssh 送 PowerShell 到那台做事，那台不用有 skill 目錄（沒勾 agent-config 的 Windows 也行）。服務自己要的前置（安裝、key、MCP 設定）看服務的 skill。
 
 1. **先問使用者**，說好才跑：
    - 那台第一次 `up` 要加 `--create-task`：常駐 task 會一直留在那台。browser 的 task 由 browser-access 建：`up` 回報沒有 task 時照 browser-access 問。
-   - 客戶的機器：`up`、`down`、`ps <服務> <host>` 都會在那台跑 PowerShell，每次都先問。客戶機器在 `services.yaml` 的 `hosts.<host>` 設 `keep: false`（範例在檔案註解），task 由 `up` 建、`down` 刪。
+   - 客戶的機器：`up`、`down`、`call`、`ps <服務> <host>` 都會在那台跑 PowerShell，每次都先問。沒帶 host 的 `ps`、`key rotate`、MCP 的 `list_hosts` 會連到記錄裡的每一台：`~/.local/state/remote-access/connected` 有客戶機器時也先問，只查一台就用 `ps <服務> <host>`。客戶機器在 `services.yaml` 的 `hosts.<host>` 設 `keep: false`（範例在檔案註解），task 由 `up` 建、`down` 刪。
 2. **起**：`remote-access up <服務> <host>`。已經起好而且驗證過時只回報，重跑安全。
-   完成條件：印出 `網址：…`（或 `已經起好：…`）和 `MCP：<名稱>`；browser 沒轉到 9222 時印的是 `這個 port 沒有 MCP：直接連 …`，照 browser-access〈同時接多台〉用。服務有 `proxy`（windows-mcp）時印的是 `MCP：<名稱>，工具帶 host: <host>`：用那筆 MCP 的工具、帶 `host`，見 [一個 MCP 接所有機器](#一個-mcp-接所有機器remote-access-mcp)。
-3. **查**：`remote-access ps` 列出這台 `up` 過、還沒 `down` 的機器，各自的網址或本機 port（第四欄）、MCP 名稱、驗證過沒；連不上、沒在跑也列。別台 agent 機器 `up` 的不在裡面，要查就 `ps <服務> <host>`。
+   完成條件：印出 `網址：…`（或 `已經起好：…`）和 `MCP：<名稱>`；browser 沒轉到 9222 時印的是 `這個 port 沒有 MCP：直接連 …`，照 browser-access〈同時接多台〉用。cua 沒有網址，印 `起好了`，用 `remote-access call` 呼叫，見 windows-access 的 [cua.md](../windows-access/cua.md)。服務有 `proxy`（windows-mcp）時印的是 `MCP：<名稱>，工具帶 host: <host>`：用那筆 MCP 的工具、帶 `host`，見 [一個 MCP 接所有機器](#一個-mcp-接所有機器remote-access-mcp)。
+3. **查**：`remote-access ps <服務> <host>` 查一台；不帶參數（先照第 1 步看有沒有客戶機器）列出這台 `up` 過、還沒 `down` 的機器，各自的網址或本機 port（第四欄）、MCP 名稱、驗證過沒；連不上、沒在跑也列。別台 agent 機器 `up` 的不在裡面，用 `ps <服務> <host>` 查。
    forward 的轉發已經開著時要換 port（例如 browser 改轉到 9222），先 `down` 再 `up --local-port <port>`。
 4. **收**：`remote-access down <服務> <host>`。
    完成條件：印 `已收乾淨` 或 `本來就沒開`。

@@ -31,6 +31,8 @@ verify.same_as_host 是 JSON 欄位名稱：這台經轉發打到的那個欄位
 那台查不到值（ssh 斷、逾時）時是「比對不了」：轉發留著、exit 1，不當成接錯。
 stop.keep_running 的服務 down 只關轉發，服務留在那台（browser 的 Chrome 和分頁留給使用者）。
 
+mode: herdr 的服務（cua）沒有 port：up、down、ps 的做法和 `remote-access call` 在 remote_access_cua.py。
+
 ps：查這台 up 過的（服務、host）：up 成功時記到 ~/.local/state/remote-access/connected，down 收乾淨時刪掉。
 記錄只決定查哪幾台，在不在跑照樣即時查（serve 模式查那台的 serve 狀態、port 有沒有在聽；forward 模式查 ssh -O check），
 列出服務、host、mode、網址或本機 port、MCP 名稱、驗證結果；ssh 連不上、逾時、沒在跑也列出來。多台同時查，每台最多等 REMOTE_ACCESS_PROBE_TIMEOUT 秒
@@ -435,8 +437,10 @@ def resolve(args):
     # 個別 host 的覆寫：hosts.<host> 底下的欄位整個蓋掉服務定義的同名欄位（例如 serve 連不到的改 mode: forward）
     svc.update((svc.pop("hosts", None) or {}).get(args.host) or {})
     svc["name"] = args.service
-    if svc.get("mode") not in ("serve", "forward"):
-        die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 serve、forward")
+    if svc.get("mode") not in PS_BY_MODE:
+        die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 {'、'.join(PS_BY_MODE)}")
+    if svc["mode"] == "herdr":
+        return {**svc, "verify": {"path": ""}}  # 沒有 port、task；remote_access_cua 只用到 mode
     if svc["mode"] == "forward":
         if not svc.get("local_port"):
             die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 remote-access 的本機 port 總表）")
@@ -540,6 +544,8 @@ def export_key(key_env, key=None):
 
 def cmd_up(args):
     svc = resolve(args)
+    if svc["mode"] == "herdr":
+        return cua().cmd_up(args)
     keyed = "key" in svc
     key_env = (args.key_env or svc["key"]["env"]) if keyed else None
     if keyed and not ENV_NAME_RE.fullmatch(key_env):
@@ -690,6 +696,8 @@ def cannot_compare(args, svc, key_env):
 
 def cmd_down(args):
     svc = resolve(args)
+    if svc["mode"] == "herdr":
+        return cua().cmd_down(args)
     if args.dry_run and svc["keep_running"]:
         say(f"[dry-run] {args.host}：只關 ssh 轉發，{svc['match']}（聽 {svc['port']}）留在那台")
         return
@@ -706,6 +714,8 @@ def cmd_down(args):
 
 
 def ps_verify(host, svc, base, key_env=None):
+    if svc["mode"] == "herdr":
+        return "在跑"  # ps 不進 pane 呼叫 tool，只看常駐程式在不在
     if "key" in svc:
         key_env = key_env or svc["key"]["env"]
         if not export_key(key_env):
@@ -742,7 +752,13 @@ def ps_forward(svc, host):
     return base, "在跑但轉發沒開"
 
 
-PS_BY_MODE = {"serve": ps_serve, "forward": ps_forward}
+def cua():
+    """mode: herdr 的做法。那支 import 這支，所以用到才載入。"""
+    import remote_access_cua
+    return remote_access_cua
+
+
+PS_BY_MODE = {"serve": ps_serve, "forward": ps_forward, "herdr": lambda svc, host: cua().ps_state(host)}
 
 
 def running(service=None, host=None):
