@@ -1,11 +1,9 @@
 ---
 name: windows-access
-description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用 windows-mcp。要在某台 Windows 跑指令或操作 GUI app、在那台起或收 windows-mcp server、設定接別台 Windows 的 MCP 時使用。
+description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用那台現有的 computer use 工具（windows-mcp、Cua…）。要在某台 Windows 跑指令或操作 GUI app、起或收 windows-mcp server、設定接別台 Windows 的 MCP 時使用。
 ---
 
 # windows-access
-
-Windows-MCP 要跑在 Windows 使用者登入的桌面 session 裡，才操作得到眼前這個桌面。
 
 **shell 優先**：照這個順序，前一個做不到才往下：
 
@@ -20,9 +18,26 @@ Windows-MCP 要跑在 Windows 使用者登入的桌面 session 裡，才操作�
    ```
 
    做完 `herdr workspace close` 自己開的那個。
-3. **windows-mcp**：要看畫面，或要點擊、打字。
+3. **computer use 工具**：要看畫面，或要點擊、打字。
 
-要用 windows-mcp 時，先看 agent 在哪：
+## 選 computer use 工具
+
+用那台現在就能用的，自己挑；session 裡有別的 computer use 工具、操作得到那台時也可以用。每種都要跑在使用者登入的桌面 session 裡。
+
+| 工具 | 怎麼知道能用 | 適合 | 怎麼用 |
+|---|---|---|---|
+| windows-mcp | `list_hosts` 列得到那台，或那台裝了 `windows-mcp` | 直接當 MCP 工具呼叫；沒有別的條件時用它 | [下一節](#windows-mcp) |
+| Cua | 那台有 `%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe` | 使用者正在用那台：背景操作，不搶滑鼠和焦點 | [cua.md](cua.md) |
+
+工具本身故障（起不來、讀不到視窗）才換另一種，回報時寫哪種為什麼失敗；被權限或使用者擋下來時停，問使用者。都沒裝時問使用者要裝哪種。
+
+新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。`remote-access` 的 `services.yaml` 只在它要從別台起 HTTP server、帶 key 時才加。
+
+不管哪種，〈[操作時](#操作時)〉都適用。
+
+## windows-mcp
+
+先看 agent 在哪：
 
 - **同一台**（那台 WSL 裡的 Claude Code、Codex）→ 直接用 skillshare `mcp.yaml` 裡的 `windows-mcp`，`host` 填這台的 Host（`list_hosts` 列成 `local`）。它自動走本機 stdio，不起 HTTP server、不用 key、不用連線。
 - **別台，ssh 得到那台**（tailnet 內）→ [別台的 agent](#別台的-agent)。
@@ -30,7 +45,7 @@ Windows-MCP 要跑在 Windows 使用者登入的桌面 session 裡，才操作�
 
 server 本身的坑（400、307、session）看 [reference.md](reference.md)；連線的坑看 `remote-access` 的 reference.md。
 
-## 第一次安裝
+### 第一次安裝
 
 Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP)），工具清單和選項以它的 README 為準。安裝交給使用者：裝了 dotfiles 的 Windows 主機在 PowerShell 打 `tools` 勾 windows-mcp 再 apply（mise 裝）；沒裝 dotfiles 的照 Windows-MCP 的 README 裝。CLI 先找 mise 的 shim `%LOCALAPPDATA%\mise\shims\windows-mcp.exe`、再找 PATH。
 
@@ -38,7 +53,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 只用需要時才開的方式。`windows-mcp install` 會建登入時自動啟動的 scheduled task，這裡用不到。
 
-## 別台的 agent
+### 別台的 agent
 
 在 agent 這台照 `remote-access`〈服務定義（up／ps／down）〉跑 CLI。那台 Windows 只要有 windows-mcp、ssh、tailscale，不用有 skill 目錄。服務名是 `windows-mcp`；先問使用者的情況（第一次 `--create-task`、客戶機器）和報錯怎麼處理都在那裡。這支只補 windows-mcp 自己的：
 
@@ -48,7 +63,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 - **key 要作廢**（用聊天訊息交過、懷疑外洩）：`remote-access key rotate`。
 - **`找不到 windows-mcp`**：照〈第一次安裝〉。
 
-### 客戶端設定
+#### 客戶端設定
 
 - **MCP 設定只有一筆** `windows-mcp`（`mcp.yaml`，`remote-access mcp windows-mcp`），所有機器共用，加機器不改它。`remote-access mcp` 每次呼叫從 auth.env 讀 key，`key init`、`rotate` 完不用重開 session。
 - **收舊設定**：之前用 `claude mcp add` 加過的 local scope 設定（key 原文在裡面），等新的那筆驗證過（`/mcp` 看得到 tools）後，用 `claude mcp remove <名字> -s local` 收掉，再 `remote-access key rotate`。
@@ -57,7 +72,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 - **登入、輸入帳密或驗證碼**：帳密不經過 agent，交給使用者自己在那台輸入。
 - **測試開的視窗**：使用者說要關才關，裡面可能有沒存的東西。
-- **`PowerShell`、`Registry`、`FileSystem` 寫入**：要使用者同意才用。
+- **經 computer use 工具跑指令、改 registry、寫檔**（windows-mcp 的 `PowerShell`、`Registry`、`FileSystem`）：要使用者同意才用。
 
 使用者在那台旁邊、或用遠端桌面看著 agent 操作時，再加：
 
