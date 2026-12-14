@@ -1,13 +1,18 @@
 ---
 name: windows-access
-description: 讓 agent 操作一台 Windows 桌面（截圖、點擊、打字）。要操作某台 Windows 的 GUI app、在那台起或收 windows-mcp server、設定接別台 Windows 的 MCP 時使用。
+description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用 windows-mcp。要在某台 Windows 跑指令或操作 GUI app、在那台起或收 windows-mcp server、設定接別台 Windows 的 MCP 時使用。
 ---
 
 # windows-access
 
 Windows-MCP 要跑在 Windows 使用者登入的桌面 session 裡，才操作得到眼前這個桌面。
 
-先看 agent 在哪：
+**shell 優先**：讀檔、跑指令、查系統狀態，同一台用 PowerShell，別台用 `ssh <host>`。這兩種情況才起 windows-mcp：
+
+- 要看畫面，或要點擊、打字。
+- shell 這次實際跑過，而且錯誤指出缺的是互動桌面。
+
+要用 windows-mcp 時，先看 agent 在哪：
 
 - **同一台**（那台 WSL 裡的 Claude Code、Codex）→ 直接用 skillshare `mcp.yaml` 裡的 `windows-mcp`，`host` 填這台的 Host（`list_hosts` 列成 `local`）。它自動走本機 stdio，不起 HTTP server、不用 key、不用連線。
 - **別台，ssh 得到那台**（tailnet 內）→ [別台的 agent](#別台的-agent)。

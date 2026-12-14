@@ -14,10 +14,6 @@
 - **MCP streamable HTTP 用 SSE 回應**（`initialize`、`tools/list` 回 `text/event-stream`）。走 quick tunnel 時某個操作卡住或斷線先懷疑它（`remote-access` 的 reference.md〈quick tunnel 專屬〉）。
 - **`Snapshot` 有時讀不到視窗**（回 `No windows found`），截圖仍然正常。讀不到就靠截圖加座標點擊。
 
-## 機器的狀態
-
-- **henry-laptop 走不了 serve（2026-11-27）**：這台 agent 機器 ssh config 裡 henry-laptop 的 HostName 不是 ts.net 名稱，`up` 會報 `HostName 要是 ts.net 名稱`。ssh config 由 dotfiles 管，請使用者改 dotfiles，不在這裡繞。
-
 ## ssh 不到那台：手動起 server
 
 agent 在 tailnet 外、ssh 不到那台 Windows，要經 Funnel、quick tunnel 開出去時才用。server 用 `scripts/windows-mcp-http.ps1` 在那台的桌面 PowerShell 起（5.1 或 7，不經 WSL），`--help` 看參數。它保證先停 server 再換 key、key 不印出來。
