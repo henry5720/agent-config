@@ -39,8 +39,8 @@ def mentioned(event):
     cwd = Path(str(event.get("cwd") or "."))
     tool_input = event.get("tool_input")
     names = {n for s in strings(tool_input) for n in NAME.findall(s)}
-    if isinstance(tool_input, dict):  # 檔名有空白時 NAME 切不對；欄位名各家不同（pi 是 path，OpenCode 是 filePath）
-        names |= {v for k in ("file_path", "filePath", "path") if isinstance(v := tool_input.get(k), str)}
+    if isinstance(tool_input, dict):  # 檔名有空白時 NAME 切不對；欄位名各家不同（pi、OpenCode 是 path）
+        names |= {v for k in ("file_path", "path") if isinstance(v := tool_input.get(k), str)}
     for n in sorted(names):
         try:  # 一個怪檔名（~沒有這個人、太長、沒權限）不能讓同一次的其他檔漏查
             p = cwd / Path(n).expanduser()

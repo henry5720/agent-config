@@ -6,7 +6,7 @@
 ```bash
 skillshare hooks add <名字> --file ~/.config/skillshare/hooks/<名字>.yaml -g --sync   # 這台第一次
 skillshare hooks edit <名字> --file ~/.config/skillshare/hooks/<名字>.yaml -g --sync  # pull 到新版
-skillshare hooks list -g                                                           # 兩邊都是 ✓ 才算同步
+skillshare hooks list -g                                                           # 列出的 agent 都是 ✓ 才算同步
 ```
 
 其他 hook 指令看 [skillshare 官方文件](https://skillshare.runkids.cc)。

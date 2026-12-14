@@ -1,9 +1,10 @@
 """hooks/ps1-encoding.yaml：寫完 .ps1 查有沒有「有中文但沒有 BOM」。
 
-拿 yaml 裡兩邊的 command 用 sh -c 跑，HOME 換成暫存目錄、把 script 連進去；不連就是沒裝的機器。
+拿 yaml 裡 Claude Code、Codex 的 command 用 sh -c 跑，pi、OpenCode 的程式用 node 跑，HOME 換成暫存目錄、把 script 連進去；不連就是沒裝的機器。
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,15 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "hooks" / "scripts" / "check-ps1-encoding.py"
 BINDINGS = yaml.safe_load((ROOT / "hooks" / "ps1-encoding.yaml").read_text(encoding="utf-8"))["bindings"]
+
+
+def node_with_types():
+    node = shutil.which("node")
+    ok = node and subprocess.run([node, "-p", "process.features.typescript"], capture_output=True, text=True).stdout.strip()
+    return node if ok in ("strip", "transform") else None
+
+
+NODE = node_with_types()
 CHINESE = "Write-Host '中文'\n".encode()
 
 
@@ -57,14 +67,56 @@ class Ps1EncodingHook(unittest.TestCase):
 
     def test_file_path_with_space(self):
         path = str(self.write("my script.ps1", CHINESE))
-        for key in ("file_path", "filePath", "path"):  # Claude Code、OpenCode、pi 的欄位名
+        for key in ("file_path", "path"):  # Claude Code；pi、OpenCode
             with self.subTest(key=key):
                 self.assertEqual(self.hook({key: path}).returncode, 2)
 
     def test_all_four_agents_are_bound(self):
         self.assertEqual(set(BINDINGS), {"claude", "codex", "pi", "opencode"})
-        for code in (BINDINGS["pi"]["code"], BINDINGS["opencode"]["package"]["index.ts"]):
-            self.assertIn(".config/skillshare/hooks/scripts/check-ps1-encoding.py", code)
+
+    def node(self, code, driver):
+        """把 binding 的程式當模組載入，driver 呼叫它並印 JSON。"""
+        (self.home / "hook.ts").write_text(code, encoding="utf-8")
+        (self.home / "run.mjs").write_text('import hook from "./hook.ts";\n' + driver, encoding="utf-8")
+        proc = subprocess.run([NODE, str(self.home / "run.mjs")], capture_output=True, text=True, encoding="utf-8",
+                              timeout=30, env={**os.environ, "HOME": str(self.home)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    @unittest.skipUnless(NODE, "要能直接跑 TypeScript 的 node")
+    def test_pi_appends_and_keeps_structured_content(self):
+        self.write("a.ps1", CHINESE)
+        self.write("ok.ps1", b"1")
+        hit, quiet = self.node(BINDINGS["pi"]["code"], """
+let on; hook({ on: (_name, fn) => { on = fn; } });
+const call = (command) => on({ toolName: "bash", input: { command }, content: [{ type: "text", text: "out" }],
+  structuredContent: { exit_code: 3 } }, { cwd: import.meta.dirname });
+console.log(JSON.stringify([await call("x > a.ps1"), await call("x > ok.ps1") ?? null]));
+""")
+        self.assertEqual(hit["content"][0]["text"], "out")
+        self.assertIn("BOM", hit["content"][1]["text"])
+        self.assertEqual(hit["structuredContent"], {"exit_code": 3})
+        self.assertIsNone(quiet)
+
+    @unittest.skipUnless(NODE, "要能直接跑 TypeScript 的 node")
+    def test_opencode_appends_and_uses_workdir(self):
+        (self.home / "sub").mkdir()
+        self.write("sub/a.ps1", CHINESE)
+        stub = self.home / "node_modules/@opencode/plugin"
+        stub.mkdir(parents=True)
+        (stub / "package.json").write_text('{"type": "module", "exports": "./index.js"}')
+        (stub / "index.js").write_text("export const Plugin = { define: (p) => p };")
+        results = self.node(BINDINGS["opencode"]["package"]["index.ts"], """
+let after; await hook.setup({ location: { directory: import.meta.dirname, project: {} },
+  tool: { hook: (_name, fn) => { after = fn; } } });
+const call = (content, extra) => { const e = { tool: "shell", status: "completed",
+  input: { command: "x > a.ps1", workdir: "sub" }, result: { content, metadata: 1 }, ...extra }; after(e); return e.result; };
+console.log(JSON.stringify([call("out"), call([{ type: "text", text: "out" }]), call("out", { status: "error" }), call(undefined)]));
+""")
+        self.assertIn("BOM", results[0]["content"])
+        self.assertIn("BOM", results[1]["content"][1]["text"])
+        self.assertEqual([r["metadata"] for r in results], [1, 1, 1, 1])
+        self.assertEqual((results[2]["content"], results[3].get("content")), ("out", None))
 
     def test_long_token_is_fast(self):
         self.write("a.ps1", CHINESE)
