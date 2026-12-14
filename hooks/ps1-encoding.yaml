@@ -1,0 +1,22 @@
+# ps1-encoding：agent 寫完 .ps1 馬上查有沒有「有中文但沒有 BOM」，有就回報給它補（exit 2 的 stderr 會回給模型）。
+# 判斷全在 scripts/check-ps1-encoding.py，兩邊的 PostToolUse 都給 cwd 和 tool_input，所以同一支。
+# Claude 的 matcher 要有 Bash：官方文件寫明 Edit|Write 抓不到 Bash 寫的檔。Codex 的 shell 叫 Bash、改檔叫 apply_patch。
+# 沒有 python3 或 script 的機器 exit 0 略過。
+description: 寫完 .ps1 檢查編碼（有中文要有 BOM，Windows PowerShell 5.1 才讀得對）
+bindings:
+  claude:
+    events:
+      PostToolUse:
+        - matcher: Write|Edit|Bash|PowerShell
+          hooks:
+            - type: command
+              command: 's="$HOME/.config/skillshare/hooks/scripts/check-ps1-encoding.py"; command -v python3 >/dev/null && [ -f "$s" ] && exec python3 "$s" --hook; exit 0'
+              timeout: 10
+  codex:
+    events:
+      PostToolUse:
+        - matcher: Bash|apply_patch
+          hooks:
+            - type: command
+              command: 's="$HOME/.config/skillshare/hooks/scripts/check-ps1-encoding.py"; command -v python3 >/dev/null && [ -f "$s" ] && exec python3 "$s" --hook; exit 0'
+              timeout: 10
