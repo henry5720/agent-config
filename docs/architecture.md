@@ -9,6 +9,7 @@ skillshare 的通用用法看[官方文件](https://skillshare.runkids.cc)，這
 extras/<名字>/         給模型讀的文字檔（全域規則、commit 指引），由 extras 連到各 client
 mcp.yaml              四個 client 共用的 MCP server
 hooks/<名字>.yaml      自己寫的 hook（skillshare 的 hook entry），每台各自 add
+hooks/scripts/        hook 要呼叫的 script
 docs/                 給人看的文件
   skills/             skill：從哪來、裝給誰、怎麼選、怎麼關；要自己動手的 skill 各有一份
   mcp/                MCP：四個 client 怎麼共用、key、衝突、Graphify
