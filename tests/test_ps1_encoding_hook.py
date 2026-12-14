@@ -58,23 +58,49 @@ class Ps1EncodingHook(unittest.TestCase):
     def test_file_path_with_space(self):
         self.assertEqual(self.hook({"file_path": str(self.write("my script.ps1", CHINESE))}).returncode, 2)
 
+    def test_long_token_is_fast(self):
+        self.write("a.ps1", CHINESE)
+        for long in ("a" * 500_000, ".ps1." * 100_000):
+            start = time.monotonic()
+            self.assertEqual(self.hook({"command": f"echo {long} > a.ps1"}).returncode, 2)
+            self.assertLess(time.monotonic() - start, 5)
+
+    def test_odd_name_does_not_hide_other_files(self):
+        self.write("a.ps1", CHINESE)
+        self.assertEqual(self.hook({"command": f"cat ~nosuch/b.ps1 {'x' * 300}.ps1 a.ps1"}).returncode, 2)
+
+    def test_suggested_repair_works_on_quoted_name(self):
+        path = self.write("it's.ps1", CHINESE)
+        message = self.hook({"file_path": str(path)}).stderr
+        subprocess.run(["sh", "-c", message.split("補 BOM：")[1].split("；")[0]], check=True)
+        self.assertEqual(path.read_bytes(), b"\xef\xbb\xbf" + CHINESE)
+
+    def test_big5_is_not_told_to_prepend_bom(self):
+        message = self.hook({"file_path": str(self.write("b.ps1", "'中文'".encode("big5")))}).stderr
+        self.assertIn("不是 UTF-8", message)
+        self.assertNotIn("sed", message)
+
     def test_quiet_when_fine(self):
         for name, data, age in (
             ("ascii.ps1", b"Write-Host 1\n", 0),
             ("bom.ps1", b"\xef\xbb\xbf" + CHINESE, 0),
             ("seven.ps1", b"#Requires -Version 7.0\n" + CHINESE, 0),
+            ("shebang.ps1", b"#!/usr/bin/env pwsh\n" + CHINESE, 0),
             ("old.ps1", CHINESE, 3600),  # 只是讀或執行舊檔
             ("tmpl.ps1.tmpl", CHINESE, 0),  # chezmoi 樣板，渲染後才是腳本
             ("a.py", CHINESE, 0),
         ):
             with self.subTest(name=name):
                 self.write(name, data, age)
+                self.write("tmpl.ps1", CHINESE)  # 樣板檔名不能被截成這支
                 proc = self.hook({"command": f"cat {name}", "file_path": name})
                 self.assertEqual((proc.returncode, proc.stderr), (0, ""))
 
     def test_quiet_on_other_payloads_and_missing_script(self):
         for tool_input in ({"command": "ls; echo missing.ps1"}, None, "text", {"n": 1}):
             self.assertEqual(self.hook(tool_input).returncode, 0)
+        for raw in ("", "not json", "[1]"):
+            self.assertEqual(subprocess.run([sys.executable, str(SCRIPT), "--hook"], input=raw, text=True).returncode, 0)
         self.write("a.ps1", CHINESE)
         self.link.unlink()
         self.assertEqual(self.hook({"file_path": "a.ps1"}).returncode, 0)

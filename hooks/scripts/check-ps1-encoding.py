@@ -9,19 +9,21 @@ hook 從 tool_input 找提到的 .ps1、.psm1、.psd1，所以編輯工具、bas
 """
 import json
 import re
+import shlex
 import sys
 import time
 from pathlib import Path
 
 BOMS = (b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")
-NAME = re.compile(r"""[^\s"'`<>|;&()=]+\.ps(?:1|m1|d1)(?![\w.])""", re.I)
+# 只從字串邊界開始比對：少了開頭的 lookbehind，一長串 base64 就會慢到逾時
+NAME = re.compile(r"""(?<![^\s"'`<>|;&()=])[^\s"'`<>|;&()=]+\.ps(?:1|m1|d1)(?![\w.])""", re.I)
 RECENT = 30  # 秒
 
 
 def bad(path):
     data = path.read_bytes()
-    # 寫明要 PowerShell 7 的檔不會給 5.1 跑
-    return not (data.isascii() or data.startswith(BOMS) or re.search(rb"(?im)^#requires\s+-version\s+7", data))
+    # 寫明要 PowerShell 7 的、有 shebang 的（加 BOM 反而跑不起來）不會給 5.1 跑
+    return not (data.isascii() or data.startswith((*BOMS, b"#!")) or re.search(rb"(?im)^#requires\s+-version\s+7", data))
 
 
 def strings(value):
@@ -34,24 +36,45 @@ def strings(value):
 
 def mentioned(event):
     # shortcut: 指令裡先 cd 再用相對路徑、檔名有空白、變數組出來的路徑找不到；漏掉的靠 CI
-    cwd = Path(event.get("cwd") or ".")
+    cwd = Path(str(event.get("cwd") or "."))
     tool_input = event.get("tool_input")
     names = {n for s in strings(tool_input) for n in NAME.findall(s)}
     if isinstance(tool_input, dict) and isinstance(tool_input.get("file_path"), str):
         names.add(tool_input["file_path"])
-    for p in sorted({cwd / Path(n).expanduser() for n in names}):
-        if p.suffix.lower() in (".ps1", ".psm1", ".psd1") and p.is_file() and time.time() - p.stat().st_mtime < RECENT:
-            yield p
+    for n in sorted(names):
+        try:  # 一個怪檔名（~沒有這個人、太長、沒權限）不能讓同一次的其他檔漏查
+            p = cwd / Path(n).expanduser()
+            if p.suffix.lower() in (".ps1", ".psm1", ".psd1") and p.is_file() \
+                    and time.time() - p.stat().st_mtime < RECENT and bad(p):
+                yield p
+        except (OSError, RuntimeError, ValueError):
+            continue
+
+
+def hook_event():
+    try:
+        event = json.load(sys.stdin)
+    except (ValueError, RecursionError):
+        return {}
+    return event if isinstance(event, dict) else {}
+
+
+def repair(path):
+    try:
+        path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return "這個檔不是 UTF-8，先轉成 UTF-8 再加 BOM"
+    return f"補 BOM：sed -i '1s/^/\\xef\\xbb\\xbf/' -- {shlex.quote(str(path))}"
 
 
 def main(argv):
     hook = argv == ["--hook"]
     if not argv or (argv[0].startswith("-") and not hook):
         sys.exit(__doc__)
-    found = [p for p in (mentioned(json.load(sys.stdin)) if hook else map(Path, argv)) if bad(p)]
+    found = list(mentioned(hook_event())) if hook else [p for p in map(Path, argv) if bad(p)]
     for p in found:
         print(f"{p}：有中文但沒有 BOM，Windows PowerShell 5.1 會讀成亂碼或解析失敗。"
-              f"補 BOM：sed -i '1s/^/\\xef\\xbb\\xbf/' '{p}'；這個 repo 規定只用 ASCII 就改掉中文。", file=sys.stderr)
+              f"{repair(p)}；這個 repo 規定只用 ASCII 就改掉中文。", file=sys.stderr)
     return (2 if hook else 1) if found else 0
 
 
