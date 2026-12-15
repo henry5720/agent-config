@@ -14,8 +14,7 @@
 git -C <repo> worktree add ~/.herdr/worktrees/<repo 資料夾名>/<branch 換成 -> -b <branch> <base>
 ```
 
-進去、初始化開發環境、換位置要先問，都照 SKILL.md〈Worktree：怎麼開〉。
-收的判準照〈Worktree：什麼時候收〉，指令換成 `git -C <repo> worktree remove <path>`。
+初始化和清理條件照 `worktree-workflow`。修改預設位置前先說明完整路徑並取得同意。收尾用 `git -C <repo> worktree remove <path>`。
 
 ## HITL 操作
 
