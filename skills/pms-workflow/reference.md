@@ -11,8 +11,8 @@
 - **`gps.ps1` 只能有 ASCII 字元。** Windows PowerShell 5.1 把沒有 BOM 的 UTF-8 當系統編碼讀，
   2026-11-26 加了中文註解就整支解析失敗（`MissingEndParenthesisInMethodCall`）。
 - **WSL 寫 `powershell.exe` 全路徑**：有些 shell 的 PATH 沒有 Windows 目錄，直接打 `powershell.exe` 會 command not found。
-- **「會議」不是下班匯總的固定選項。** 每一筆時數都要掛在任務、子任務、問題或專案筆記上，會議固定借用
-  「TeamSync 系統開發 › 會議」這個持續進行的任務（建立者不是本人，參與即可填時數）。
-- **專案筆記的 `targetId` 自己產生**：送一個新的 UUIDv4，連同 `projectId`、`title`（80 字內）。2026-12-14 實測成功。
+- **未指派事項與 `project_note`**：2026-12-15 網頁新增五筆未指派事項，下班送出後五筆名稱、專案與工時均讀回吻合。本機 `senyu-pms` 的 `app/ui/attendance-work-picker.tsx` 對應 `project_note`，`db/postgres/time-tracking-domain.ts` 把它存到工時紀錄，不建立正式任務。當次只驗了網頁寫入與讀回，未取得 request body，也未完成同日 MCP 寫入對照；本機碼不能單獨證明正式站部署版本。
+- **`project_note` 的 `targetId`**：2026-12-14 MCP 用新的 UUIDv4，連同 `projectId`、`title`（當時上限 80 字）實測成功。往後照當次 schema；同一次重試保留原識別與提交內容，避免重複。
+- **總結與每筆說明分開**：2026-12-14、15 的正式站打卡明細都有工時內容，但「當日總結」為未填寫。本機 `app/ui/attendance/attendance-page.tsx` 在有未完成指派工作時隱藏 `dayNote` 且不送該欄；MCP schema 另有 `dayNote`。正式環境在相同條件下的 MCP 行為與產品意圖尚未驗證，不能只看 schema 就承諾可填。需要驗證時先查現況，不為測試重複打卡。
 - **macOS、Linux 還沒有腳本。** macOS 有 Homebrew cask `corelocationcli` 可讀 CoreLocation，未實測；
   Linux 的 GeoClue 原本靠已關閉的 Mozilla Location Service，不建議。
