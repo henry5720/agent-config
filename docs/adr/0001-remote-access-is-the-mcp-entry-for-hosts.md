@@ -1,5 +1,7 @@
 # 多台 Windows 共用一筆 MCP：remote-access 自己當入口，工具帶 host
 
+裝置入口與顯式本機選路後由 [ADR 0003](0003-device-entry-keeps-service-interfaces-and-explicit-targets.md) 補充；這裡的 hostname shortcut 僅保留在 legacy 入口。
+
 要從四個 client（Claude Code、Codex、OpenCode、pi）同時操作多台 Windows：henry-desktop、henry-laptop、量華的 lianghua，以及跳板後面的 vm-1、vm-2。新增一台只能跑 `remote-access up windows-mcp <host>`，不改 `mcp.yaml`、不 sync、不重開 session，而且每次操作都分得清是哪台。
 
 決定：`mcp.yaml` 只留一筆 `windows-mcp: {command: remote-access, args: [mcp, windows-mcp]}`。`remote-access mcp` 是 stdio 的 MCP server：

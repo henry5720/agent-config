@@ -5,7 +5,7 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 
 # remote-access
 
-服務和連線分兩層。服務（瀏覽器、Windows-MCP、ttyd…）的安裝、驗證由各自的 skill 管；這支管連過去。寫在 `services.yaml` 的服務例外，由這支的 CLI 在別台起、收、驗證。給人看的情境和理由在 dotfiles 的 [remote-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/README.md)。
+裝置操作的選機／選服務先讀 `device-access`；這支保留 SSH／serve／forward／tunnel 的連線與服務管理，不替使用者排名或 fallback 到另一服務／裝置。服務（瀏覽器、Windows-MCP、ttyd…）的安裝、驗證由各自的 skill 管；這支管連過去。寫在 `services.yaml` 的服務例外，由這支的 CLI 在別台起、收、驗證。給人看的情境和理由在 dotfiles 的 [remote-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/README.md)。
 
 ## 判準
 
@@ -75,12 +75,13 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 
 ### 一個 MCP 接所有機器（remote-access mcp）
 
-`services.yaml` 有 `proxy` 的服務（現在只有 windows-mcp），`mcp.yaml` 只有一筆 `{command: remote-access, args: [mcp, <服務>]}`，接所有 `up` 過的機器。說明看 `remote-access mcp --help`。
+`services.yaml` 有 `proxy` 的服務（現在只有 windows-mcp），`mcp.yaml` 的單筆入口改為 `{command: device-access, args: [mcp, <服務>]}`；選機與服務分支讀 `device-access`。舊 `remote-access mcp` 保留，說明看其 `--help`。
 
-- **每個工具都帶 `host`**（ssh config 的 Host）。只有一台能用時可以不填；有兩台以上沒填會回錯誤、列出能用的，照它帶。
+- **新入口必須明確選機**：`host` 是 SSH alias（包括 alias local），`local:true` 是執行入口所在裝置，兩者互斥。只有舊 `remote-access mcp` 保留唯一機器可省略 host 與 WSL hostname shortcut；不把這個相容預設當作 AI 選機方式。
 - **接新的一台**：`remote-access up <服務> <host>` 之後直接帶 `host` 呼叫，不改 `mcp.yaml`、不 sync、不重開 session。session 裡那筆 MCP 只有 `list_hosts` 一個工具（這台從來沒接過任何一台）時，打 `/mcp` 重連一次。
 - **看能用哪幾台**：呼叫 `list_hosts`，內容同 `remote-access ps`，再加 agent 這台本身（mode `local`）。
-- **回錯誤時**照錯誤訊息做：`還沒 up`、`沒在跑` 就問使用者後 `up`；`ssh 連不上`、`呼叫 … 失敗` 只影響那台，其他台照常用。
+- **回錯誤時**照錯誤訊息做：`還沒 up`、`沒在跑` 就問使用者後 `up`；`ssh 連不上`、`呼叫 … 失敗` 只影響那台，不把相同操作改送別台／別服務。
+- **離線 SSH 名錄**讀 Include、排除 wildcard／negation；不求值 Match exec。純名錄用 `device-access devices`，條件式 alias 是候選，不等於連得上、已起服務或獲准自啟。
 
 ## tailnet 內
 

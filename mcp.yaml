@@ -46,11 +46,11 @@ servers:
   pms:
     url: https://pms.teamsync.com.tw/c/tnt_6b24e7fe8a974ac6850f84557cfc15ce/mcp
     targets: [claude, codex, opencode, pi]
-  # 操作 Windows 桌面：一筆接所有機器，工具帶 host 參數（ssh config 的 Host），呼叫時才查那台在哪、轉發過去（#169）。
-  # 別台用 `remote-access up windows-mcp <host>` 起，不用改這裡、不用重開 session；agent 就在那台的 WSL 時自動走本機 stdio。
-  # remote-access 由 dotfiles 連到 ~/.local/bin（勾 agent-config 時），PATH 由 ~/.zshenv 加。
+  # 操作 Windows 桌面：一筆 gateway；每次指定 host（SSH alias）或 local:true，互斥，不自動選別台（#192）。
+  # 遠端明確 up；本機只有配置 native／WSL stdio 才按需啟動，不猜 hostname、桌面 session 或改選服務。
+  # device-access／舊 remote-access 的平台 launcher 由 dotfiles 部署；Python pins 只引用 source requirements。
   # 連別台的 key 由 remote-access 每次從 agent 那台的 ~/.config/windows-mcp/auth.env 讀，不進 repo、不進 chezmoi。
   windows-mcp:
-    command: remote-access
+    command: device-access
     args: [mcp, windows-mcp]
     targets: [claude, codex, opencode, pi]

@@ -56,8 +56,27 @@ _Avoid_: 用來指 `AGENTS.md`（那是給模型讀的規則檔，全域那份�
 _Avoid_: 目標機器、遠端機器
 
 **Host**:
-ssh config 裡的一台機器，服務由 remote-access 起在它上面。agent 所在的 **已配置主機** 跟它可以是不同台，也可以是同一台。
-_Avoid_: 目標機器、遠端機器
+SSH config 裡的一個具名連線 alias，可指向同一台或另一台**裝置**；不是跨連線方式的裝置 ID。
+_Avoid_: 把 SSH alias 一律當實體裝置
+
+**裝置**:
+執行入口或被操作的機器；與其上登入的 **Windows session** 分開。它不一定有 SSH alias。
+_Avoid_: 把所有裝置都叫 SSH host
+
+**服務**:
+裝置上提供操作能力的程式，例如 Windows-MCP 或 CUA；不同服務保留各自的呼叫介面。
+_Avoid_: 通用 backend 操作 API
+
+**連線方式**:
+**Client** 到**服務**的連接途徑，例如本機 stdio、SSH／SFTP 或 HTTP；不是服務排名，也不是裝置身分。
+
+**local**:
+執行入口所在的**裝置**，不由 SSH alias 或 hostname 相似度定義；不保證有可用的 **Windows session**。
+_Avoid_: 唯一在線的遠端
+
+**Windows session**:
+Windows 上的登入／執行環境；同一台**裝置**可能有桌面 session 與無互動桌面的 session 0。
+_Avoid_: 把同裝置當同桌面
 
 **固定 key**:
 agent 所在的 **已配置主機** 產生、和它接上的每台 **Host** 共用的一把 key。別人自己起服務交來的 key 不算。
@@ -76,7 +95,8 @@ _Avoid_: 交接（那是 issue 換手）
 
 ## Relationships
 
-- 一個 **Source** 會 **Sync** 到多個 **Target**
+- 一個 **Source** 會 **Sync** 到多個 **Target**；這裡的 Target 是同步目錄，不是操作目標裝置
+- 一台**裝置**可有多種**服務**與**連線方式**；SSH **Host** 只描述 SSH 連線，不代替裝置名錄
 - **Extras** 的內容在 **Source** 裡，由 **Extras sync** 連到各 client；連到哪由 chezmoi 釘在 `config.yaml`；**Settings** 在 chezmoi
 - **全域規則**是 **Extras** 的其中一份，`agent-commit` 由它指過去
 - 一個 **Client** 可以讀多個 **Target**（OpenCode 同時讀 claude、codex 兩個的目錄）

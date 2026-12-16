@@ -30,14 +30,14 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 
 ## 選 computer use 工具
 
-用那台現在就能用的，自己挑；session 裡有別的 computer use 工具、操作得到那台時也可以用。每種都要跑在使用者登入的桌面 session 裡。
+先讀 `device-access` 確認裝置與服務；依使用者指定、工作與工具描述選服務，不設固定排名，也不因故障自動切另一服務或裝置。未指定或有歧義先問。每種都要確認該裝置的登入桌面 session，local 本機選路不代表桌面條件已滿足。
 
 | 工具 | 怎麼知道能用 | 適合 | 怎麼用 |
 |---|---|---|---|
-| windows-mcp | `list_hosts` 列得到那台，或那台裝了 `windows-mcp` | 直接當 MCP 工具呼叫；沒有別的條件時用它 | [下一節](#windows-mcp) |
-| Cua | 那台有 `%LOCALAPPDATA%\Programs\Cua\cua-driver\bin\cua-driver.exe` | 使用者正在用那台：背景操作，不搶滑鼠和焦點 | [cua.md](cua.md) |
+| windows-mcp | 本機 stdio／既有 host 連線已配置，再驗協定與桌面；列得到不等於 ready | 使用其 MCP 工具完成使用者選定的操作 | [下一節](#windows-mcp) |
+| Cua | Driver 與一般權限 Herdr／桌面已就緒，再驗 call | 需要其視窗／element_token 等工具能力；背景操作須實際驗證，不以版本存在當成功 | [cua.md](cua.md) |
 
-工具本身故障（起不來、讀不到視窗）才換另一種，回報時寫哪種為什麼失敗；被權限或使用者擋下來時停，問使用者。都沒裝時問使用者要裝哪種。
+服務故障、權限或使用者擋下來時停，回報失敗與未驗範圍；要換服務先請使用者決定。都沒裝時問使用者，不自動安裝。CUA 原生 local transport 尚未提供，不能把它當 Windows-MCP 的本機路徑。
 
 新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。要從別台起、收時，照 remote-access 的配置說明加入控制端私人 `services.yaml`；公開的格式範例在 [services.example.yaml](../remote-access/services.example.yaml)。
 
@@ -47,7 +47,7 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 
 先看 agent 在哪：
 
-- **同一台**（那台 WSL 裡的 Claude Code、Codex）→ 直接用 skillshare `mcp.yaml` 裡的 `windows-mcp`，`host` 填這台的 Host（`list_hosts` 列成 `local`）。它自動走本機 stdio，不起 HTTP server、不用 key、不用連線。
+- **同一台**（原生 Windows，或有 Windows interop 的 WSL）→ 用 `windows-mcp` 工具帶 `local:true`，依已配置的 native／WSL stdio，不起 HTTP server、不讀 remote key。`host` 仍是 SSH alias；新入口不按 alias／hostname 猜本機。stdio 可用與登入桌面 session 另驗。
 - **別台，ssh 得到那台**（tailnet 內）→ [別台的 agent](#別台的-agent)。
 - **別台，ssh 不到**（agent 在 tailnet 外，要開 Funnel、quick tunnel）→ 照 [reference.md〈ssh 不到那台：手動起 server〉](reference.md#ssh-不到那台手動起-server)。
 
@@ -73,7 +73,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 #### 客戶端設定
 
-- **MCP 設定只有一筆** `windows-mcp`（`mcp.yaml`，`remote-access mcp windows-mcp`），所有機器共用，加機器不改它。`remote-access mcp` 每次呼叫從 auth.env 讀 key，`key init`、`rotate` 完不用重開 session。
+- **MCP 設定只有一筆** `windows-mcp`（`mcp.yaml`，`device-access mcp windows-mcp`），所有已配置連線共用，加 host 不改它；舊 `remote-access mcp` 仍可用。remote 每次呼叫從 auth.env 讀 key，`key init`、`rotate` 完不用重開 session；local stdio 不讀 remote key。
 - **收舊設定**：之前用 `claude mcp add` 加過的 local scope 設定（key 原文在裡面），等新的那筆驗證過（`/mcp` 看得到 tools）後，用 `claude mcp remove <名字> -s local` 收掉，再 `remote-access key rotate`。
 
 ## 操作時
@@ -87,6 +87,6 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 使用者在那台旁邊、或用遠端桌面看著 agent 操作時，再加：
 
-- **輸入輪流**：同一時間只有一方動滑鼠鍵盤。使用者要動手時先停下，等使用者說好再繼續。Cua 用 `element_token` 的背景點擊不動滑鼠和焦點，不受這條限制，但避開使用者正在用的視窗。
+- **輸入輪流**：同一時間只有一方動滑鼠鍵盤。使用者要動手時先停下，等使用者說好再繼續。CUA 的指定視窗背景操作只有在該版本／工具明確支援且驗證不干擾時才走；仍避開使用者正在用的視窗，不能把 locator／版本成功當成背景操作已通過。
 - **RPA 類程式在跑時**，agent 只截圖，不點擊、不打字。
 - **每次都要使用者同意**：寫入外部系統（例如存檔、送單）、`PowerShell`、`FileSystem` 寫入。同意一次只算那一次。

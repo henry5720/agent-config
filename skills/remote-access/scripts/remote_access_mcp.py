@@ -73,7 +73,7 @@ def leaf(e):
     return str(e) or repr(e)
 
 
-def main(argv, prog):
+def main(argv, prog, *, strict=False, entry=None):
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.split("\n\n")[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
     parser.add_argument("service", help="services.yaml 裡有 proxy 的服務名稱")
@@ -86,23 +86,23 @@ def main(argv, prog):
     except ImportError:
         ok = False
     if not ok:
-        reexec(argv)
+        reexec(argv, entry=entry)
     ras.die = raise_tool_error  # mcp 行程裡 ras 的錯誤只讓那次呼叫失敗，不結束行程
     svc = ras.load_services().get(args.service)
     if not svc or "proxy" not in svc:
         ras.die(f"{args.service} 不能用 remote-access mcp：services.yaml 裡有 proxy 的才行"
                 f"（{'、'.join(n for n, s in ras.load_services().items() if 'proxy' in s) or '現在沒有'}）")
     import anyio
-    anyio.run(serve, Proxy(args.service, svc))
+    anyio.run(serve, Proxy(args.service, svc, strict=strict))
 
 
-def reexec(argv):
+def reexec(argv, *, entry=None):
     """mcp 沒裝：經 uv 帶著釘好的版本重跑自己。uv 由 dotfiles 勾 agent-config 時裝。"""
     uv = shutil.which("uv") or str(Path.home() / ".local" / "share" / "mise" / "shims" / "uv")
     if os.environ.get("REMOTE_ACCESS_MCP_REEXEC") or not Path(uv).exists():
         ras.die("remote-access mcp 要 Python 套件 mcp：找不到 uv（dotfiles 勾 agent-config 會裝），"
                 f"或自己裝 {' '.join(REQUIREMENTS)}")
-    entry = str(Path(__file__).resolve().parent / "remote-access")
+    entry = str(entry or Path(__file__).resolve().parent / "remote-access")
     os.environ["REMOTE_ACCESS_MCP_REEXEC"] = "1"
     # 用 uv 環境的 python，Windows 不依賴 Unix 的 python3 名稱。
     os.execv(uv, [uv, "run", "-q", "--no-project", "--python", ">=3.11",
@@ -114,8 +114,9 @@ def reexec(argv):
 # ==========================================================================
 
 class Proxy:
-    def __init__(self, service, svc):
+    def __init__(self, service, svc, *, strict=False):
         self.service = service
+        self.strict = strict
         self.svc = svc
         self.local_cmd = str(SKILLS_DIR / svc["proxy"]["local_stdio"]) if svc["proxy"].get("local_stdio") else ""
         self.lock = threading.Lock()
@@ -149,7 +150,7 @@ class Proxy:
 
     def local_hosts(self):
         """agent 這台就是那台 Windows（WSL）時，ssh config 裡指到它的 Host。"""
-        if sys.platform == "win32" or not self.local_cmd or not shutil.which("powershell.exe"):
+        if self.strict or sys.platform == "win32" or not self.local_cmd or not shutil.which("powershell.exe"):
             return []
         me = socket.gethostname().split(".")[0].lower()
         return [h for h in ras.ssh_hosts() if ras.ssh_hostname(h).split(".")[0].lower() == me]
@@ -187,8 +188,11 @@ class Proxy:
             if host not in ras.ssh_hosts():
                 return {}, {host: f"不認得的 host：{host}（ssh config 的 Host）"}
             # 同一台有好幾個 Host 名稱（desktop、henry-desktop）：照 HostName 對 up 過的
-            same = ras.ssh_hostname(host)
-            ups = [h for s, h in ras.recorded() if s == self.service and (h == host or ras.ssh_hostname(h) == same)]
+            if self.strict:
+                ups = [h for s, h in ras.recorded() if s == self.service and h == host]
+            else:
+                same = ras.ssh_hostname(host)
+                ups = [h for s, h in ras.recorded() if s == self.service and (h == host or ras.ssh_hostname(h) == same)]
             if not ups:
                 return {}, {host: f"{host} 還沒 up：先跑 remote-access up {self.service} {host}"}
             rows = ras.running(self.service, ups[0])
@@ -212,7 +216,9 @@ class Proxy:
         """local 加上 up 過的每一台；各台平行查，一台設定錯、連不上只放進不能用的。"""
         avail = {local[0]: {"host": local[0], "mode": "local"}} if local else {}
         down, seen = {}, {ras.ssh_hostname(h) for h in local}
-        if sys.platform == "win32" and "local_stdio_windows" in self.svc["proxy"]:
+        configured_native = sys.platform == "win32" and "local_stdio_windows" in self.svc["proxy"]
+        configured_wsl = self.strict and sys.platform == "linux" and os.environ.get("WSL_INTEROP") and self.local_cmd
+        if configured_native or configured_wsl:
             try:
                 target = self.local_target()
                 avail[target["host"]] = target
@@ -220,7 +226,7 @@ class Proxy:
                 down["本機（local:true）"] = str(e)
         hosts = []
         for s, h in ras.recorded():
-            same = ras.ssh_hostname(h) or h  # `Host desktop henry-desktop` 是同一台：只查一次
+            same = h if self.strict else ras.ssh_hostname(h) or h  # 新入口不依 hostname 猜同裝置
             if s == self.service and same not in seen:
                 seen.add(same)
                 hosts.append(h)
@@ -237,6 +243,8 @@ class Proxy:
         return avail, down
 
     def pick(self, host, local=UNSET):
+        if self.strict and host is None and local is UNSET:
+            raise ToolError("請指定 host（SSH alias）或 local:true；不會自動選擇裝置")
         if local is not UNSET:
             if local is not True or host is not None:
                 raise ToolError("請只選 host 或 local:true，兩者互斥")
@@ -311,8 +319,10 @@ async def serve(proxy):
         properties = schema.get("properties", {})
         if {"host", "local"} & properties.keys():
             raise ToolError("上游工具有 host/local 路由欄位衝突；停止，不覆蓋上游 schema")
-        schema["properties"] = {**properties, "host": HOST_PROP, "local": LOCAL_PROP}
-        schema["allOf"] = [*schema.get("allOf", []), {"not": {"required": ["host", "local"]}}]
+        host_prop = {**HOST_PROP, "description": "SSH config 的 Host alias；與 local:true 互斥。缺目標先詢問使用者"} if proxy.strict else HOST_PROP
+        schema["properties"] = {**properties, "host": host_prop, "local": LOCAL_PROP}
+        selection = {"oneOf": [{"required": ["host"]}, {"required": ["local"]}]} if proxy.strict else {"not": {"required": ["host", "local"]}}
+        schema["allOf"] = [*schema.get("allOf", []), selection]
         return tool.model_copy(update={"input_schema": schema})
 
     async def on_call_tool(ctx, params):
@@ -386,7 +396,8 @@ async def serve(proxy):
             if proxy.local_client is c:  # 已經換成新起的就不動
                 proxy.local_client = None
 
-    server = Server(f"remote-access-{proxy.service}", on_list_tools=on_list_tools, on_call_tool=on_call_tool)
+    prefix = "device-access" if proxy.strict else "remote-access"
+    server = Server(f"{prefix}-{proxy.service}", on_list_tools=on_list_tools, on_call_tool=on_call_tool)
     async with anyio.create_task_group() as tg:
         async with stdio_server() as (read, write):
             await server.run(read, write, server.create_initialization_options())

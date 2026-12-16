@@ -45,3 +45,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_native_mcp.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p 'test_device*.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
