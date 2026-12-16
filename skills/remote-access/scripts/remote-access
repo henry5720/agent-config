@@ -44,4 +44,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    from remote_access_output import utf8_output
+    utf8_output()
     main(sys.argv[1:])
