@@ -38,6 +38,13 @@ services:
     proxy:
       # 轉發到那台的 verify.path（/mcp）。agent 就在那台的 WSL 時改跑這支 stdio，不經網路（路徑從 skills/ 算起）
       local_stdio: windows-access/scripts/windows-mcp-stdio
+      # 原生 Windows 可另外明確允許按需 stdio；只看見 exe 不會自行啟動。
+      # 先更新 consumer 再 config check／部署配置；舊版不接受此欄位。路徑可改，不限定 mise。
+      # local_stdio_windows:
+      #   command: '%LOCALAPPDATA%\mise\shims\windows-mcp.exe'
+      #   args: [serve, --transport, stdio]
+      # command 只展開 LOCALAPPDATA、APPDATA、USERPROFILE、PROGRAMFILES、PROGRAMFILES(X86)、SYSTEMROOT；不經 shell。
+      # MCP 工具用 local:true 選本機，host 仍是 SSH alias（包括 alias local），兩者互斥。
     # 個別 host 的覆寫（key 是 ssh config 的 Host）：底下的欄位整個蓋掉上面同名的。
     # 客戶機器不留 task：up 建、down 刪，不用 --create-task。tailscale-serve 連不到的機器設 mode: ssh-forward。
     # hosts:
