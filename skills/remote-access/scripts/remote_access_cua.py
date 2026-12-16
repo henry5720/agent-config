@@ -76,7 +76,9 @@ function Resolve-CuaDriver {
   if (-not (Test-Path -LiteralPath $pointer -PathType Leaf -ErrorAction Stop)) {
     throw 'Missing Cua Driver and dotfiles current.json; remote-access does not install Driver'
   }
-  $selected = Get-Content -LiteralPath $pointer -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+  $raw = Get-Content -LiteralPath $pointer -Raw -ErrorAction Stop
+  if ($raw -cnotmatch '\A[ \t\r\n]*\{') { throw 'Invalid Cua Driver current.json: root must be an object' }
+  $selected = $raw | ConvertFrom-Json -ErrorAction Stop
   $names = @($selected.PSObject.Properties.Name)
   if ($selected -is [array] -or $names.Count -ne 2 -or $names -cnotcontains 'version' -or $names -cnotcontains 'arch' -or
       $selected.version -isnot [string] -or $selected.version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or

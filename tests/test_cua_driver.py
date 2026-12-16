@@ -102,6 +102,22 @@ if ((Get-CuaDriverArch) -ne 'x86_64') { throw 'Native architecture fallback fail
                 self.assertIn("ERROR=", result.stdout)
                 self.assertEqual(self.calls(), [])
 
+    def test_raw_pointer_root_is_object_before_version_query(self):
+        expected = self.selected()
+        obj = json.dumps({"version": "0.73.7", "arch": "x86_64"})
+        for prefix in ("", " \t\r\n "):
+            for raw, exit_code, query_count in ((obj, 0, 1), (f"[{obj}]", 1, 0), ("[]", 1, 0)):
+                with self.subTest(prefix=repr(prefix), raw=raw):
+                    (self.home / "calls").unlink(missing_ok=True)
+                    self.pointer.write_text(prefix + raw, encoding="ascii")
+                    result = self.resolve()
+                    self.assertEqual((result.returncode, len(self.calls())), (exit_code, query_count),
+                                     result.stdout + result.stderr)
+                    if exit_code == 0:
+                        self.assertEqual([Path(p) for p in self.calls()], [expected])
+                    else:
+                        self.assertIn("Invalid Cua Driver current.json", result.stdout)
+
     def test_illegal_pointer_fields_are_rejected_before_execution(self):
         invalid = [
             {"version": "../0.73.7", "arch": "x86_64"},
