@@ -26,7 +26,9 @@ class CuaDriverTest(unittest.TestCase):
         self.pointer = self.root / "current.json"
         self.env = {**os.environ, "HOME": str(self.home), "USERPROFILE": str(self.home),
                     "LOCALAPPDATA": str(self.home), "PROCESSOR_ARCHITECTURE": "AMD64",
-                    "PROCESSOR_ARCHITEW6432": "", "LOCATOR_ROOT": str(self.home)}
+                    "LOCATOR_ROOT": str(self.home)}
+        # Native Windows 不用空字串模擬不存在的 WOW64 override；只在 ARM64 案例明確設定。
+        self.env.pop("PROCESSOR_ARCHITEW6432", None)
 
     def file(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,6 +61,16 @@ catch { 'ERROR=' + $_.Exception.Message; exit 1 }
     def calls(self):
         path = self.home / "calls"
         return path.read_text().splitlines() if path.exists() else []
+
+    def test_fixture_preserves_architecture_without_wow64_override(self):
+        self.assertFalse("PROCESSOR_ARCHITEW6432" in self.env, "WOW64 override must be absent, not empty")
+        result = self.ps(r'''
+if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+  throw "Fixture architecture lost: <$env:PROCESSOR_ARCHITECTURE>"
+}
+if ((Get-CuaDriverArch) -ne 'x86_64') { throw 'Native architecture fallback failed' }
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_official_wins_even_with_invalid_pointer_and_different_version(self):
         self.selected()
