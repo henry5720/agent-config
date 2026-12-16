@@ -35,16 +35,78 @@ TOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 # 加上 sftp 20 秒、ssh 多等的 30 秒仍在 Claude Code 的 Bash 預設 120 秒內，逾時的訊息才送得到
 CALL_TIMEOUT = 60
 
+# 配對 dotfiles 的 current.json；只在桌面 pane 執行，不掃版本、不裝程式。
+DRIVER_LOCATOR = r"""
+function Test-CuaDriverFile([string]$path) {
+  try { [IO.Directory]::GetFiles((Split-Path $path)) | Out-Null }
+  catch {
+    $cause = $_.Exception.GetBaseException()
+    if ($cause -is [IO.DirectoryNotFoundException]) { return $false }
+    throw "Cannot inspect Driver directory (check desktop junction permissions; do not reinstall): $($cause.Message)"
+  }
+  return (Test-Path -LiteralPath $path -PathType Leaf -ErrorAction Stop)
+}
+function Get-CuaDriverArch {
+  $arch = $env:PROCESSOR_ARCHITEW6432
+  if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
+  switch ($arch) {
+    'AMD64' { return 'x86_64' }
+    'ARM64' { return 'arm64' }
+    default { throw "Unsupported Windows architecture: $arch" }
+  }
+}
+function Read-CuaDriverVersion([string]$exe) {
+  $ErrorActionPreference = 'Stop'
+  $global:LASTEXITCODE = 0
+  $output = @(& $exe --version 2>&1)
+  $text = ($output -join "`n").Trim()
+  if ($LASTEXITCODE -ne 0 -or $text -notmatch '(?<![0-9.])[0-9]+\.[0-9]+\.[0-9]+(?![0-9.])') {
+    throw "Driver executable version check failed: $exe"
+  }
+  return $text
+}
+function Resolve-CuaDriver {
+  $official = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
+  if (Test-CuaDriverFile $official) {
+    $null = Read-CuaDriverVersion $official
+    return $official
+  }
+  $root = Join-Path $env:LOCALAPPDATA 'Programs\Cua\dotfiles-driver'
+  $pointer = Join-Path $root 'current.json'
+  if (-not (Test-Path -LiteralPath $pointer -PathType Leaf -ErrorAction Stop)) {
+    throw 'Missing Cua Driver and dotfiles current.json; remote-access does not install Driver'
+  }
+  $raw = Get-Content -LiteralPath $pointer -Raw -ErrorAction Stop
+  if ($raw -cnotmatch '\A[ \t\r\n]*\{') { throw 'Invalid Cua Driver current.json: root must be an object' }
+  $selected = $raw | ConvertFrom-Json -ErrorAction Stop
+  $names = @($selected.PSObject.Properties.Name)
+  if ($selected -is [array] -or $names.Count -ne 2 -or $names -cnotcontains 'version' -or $names -cnotcontains 'arch' -or
+      $selected.version -isnot [string] -or $selected.version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
+      $selected.arch -isnot [string] -or @('x86_64', 'arm64') -cnotcontains $selected.arch) {
+    throw 'Invalid Cua Driver current.json: only numeric version (x.y.z) and arch (x86_64/arm64) are accepted'
+  }
+  if ($selected.arch -cne (Get-CuaDriverArch)) { throw 'Cua Driver current.json architecture mismatch' }
+  $exe = Join-Path $root "releases\$($selected.version)-windows-$($selected.arch)\cua-driver.exe"
+  if (-not (Test-CuaDriverFile $exe)) { throw 'Selected Cua Driver executable is missing' }
+  $actual = Read-CuaDriverVersion $exe
+  if ($actual -notmatch ('(?<![0-9.])' + [regex]::Escape($selected.version) + '(?![0-9.])')) {
+    throw "Selected Cua Driver version mismatch: $actual"
+  }
+  return $exe
+}
+"""
+
 # 在 pane 裡（一般權限、桌面 session）跑的腳本，只能有 ASCII。
 # 官方 bin 使用 junction；driver 的存在檢查也放這裡，避免 elevated SSH 誤判為缺檔。
 # 用 Start-Process 直接把檔案接到 stdin／stdout：內容不經 PowerShell 的編碼轉換
 RUNNER = r"""param([string]$Mode, [string]$Id, [string]$Tool, [switch]$Shot)
 Set-Location -LiteralPath $PSScriptRoot
-$cua = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
+""" + DRIVER_LOCATOR + r"""
 if ($Mode -eq 'serve') {
   $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
   if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Set-Content elevated 1; 'elevated: refuse to run Cua'; exit 1 }
-  if (-not (Test-Path -LiteralPath $cua)) { Set-Content missing-driver 1; 'missing driver'; exit 1 }
+  try { $cua = Resolve-CuaDriver }
+  catch { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'driver-error'), $_.Exception.Message); 'driver error'; exit 1 }
   & $cua serve
   exit
 }
@@ -52,6 +114,7 @@ if ($Mode -eq 'serve') {
 try { Move-Item "$Id.in" "$Id.run" -ErrorAction Stop } catch { 'expired'; exit 1 }
 $code = 1
 try {
+  $cua = Resolve-CuaDriver
   $a = @('call', $Tool)
   if ($Shot) { $a += '--screenshot-out-file', "$Id.png" }
   $p = Start-Process -FilePath $cua -ArgumentList $a -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru -ErrorAction Stop `
@@ -109,11 +172,14 @@ if (-not $Ws) { $null = Api workspace create --label $Label --cwd $HOME --no-foc
 if (@(Mine).Count) { 'daemon=running'; exit 0 }
 if (@(Daemons).Count) { 'daemon=foreign'; exit 0 }
 if (-not $DaemonPane) { $null = Api tab create --workspace $Ws --label cua-daemon --cwd $HOME --no-focus; Find }
-Remove-Item -LiteralPath "$Dir\elevated", "$Dir\missing-driver" -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath "$Dir\elevated", "$Dir\driver-error" -ErrorAction SilentlyContinue
 & herdr pane run $DaemonPane "$Run serve" *> $null
 for ($i = 0; $i -lt 30; $i++) {
   if (Test-Path -LiteralPath "$Dir\elevated") { 'error=elevated'; exit 1 }
-  if (Test-Path -LiteralPath "$Dir\missing-driver") { 'error=nocua'; exit 1 }
+  if (Test-Path -LiteralPath "$Dir\driver-error") {
+    'error=' + ([IO.File]::ReadAllText("$Dir\driver-error") -replace '[\r\n]+', ' ')
+    exit 1
+  }
   if (@(Mine).Count -and @([IO.Directory]::GetFiles('\\.\pipe\') -match '\\cua-driver$').Count) { 'daemon=started'; exit 0 }
   Start-Sleep -Seconds 1
 }
