@@ -116,6 +116,14 @@ class DeviceCliTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(entry), *args], env=self.env, cwd=str(self.home),
                               capture_output=True, text=True, encoding="utf-8", timeout=15)
 
+    def test_config_output_is_utf8_without_parent_utf8_flags(self):
+        self.env.update(PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        for entry in (ENTRY, SCRIPTS / "remote-access"):
+            with self.subTest(entry=entry.name):
+                result = self.cli(entry, "config", "check")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("個服務", result.stdout)
+
     def test_config_check_is_shared_without_rewriting(self):
         before = self.config.read_bytes()
         for entry in (ENTRY, SCRIPTS / "remote-access"):

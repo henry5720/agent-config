@@ -4,6 +4,7 @@ import importlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -33,6 +34,18 @@ class NativeConfigTest(unittest.TestCase):
         self.svc = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text(encoding="utf-8"))["services"]["windows-mcp"]
         self.native = {"command": r"%LOCALAPPDATA%\mise\shims\windows-mcp.exe",
                        "args": ["serve", "--transport", "stdio"]}
+
+    def test_cli_config_output_is_utf8_even_when_parent_uses_cp1252(self):
+        with tempfile.TemporaryDirectory(prefix="native-cli-codec-") as directory:
+            root = Path(directory)
+            fixture = root / "services.yaml"
+            fixture.write_text(yaml.safe_dump({"services": {"windows-mcp": self.svc}}), encoding="utf-8")
+            env = {**os.environ, "HOME": directory, "USERPROFILE": directory,
+                   "REMOTE_ACCESS_SERVICES": str(fixture), "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+            result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "remote-access"), "config", "check"],
+                                    env=env, cwd=directory, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("個服務", result.stdout.decode("utf-8"))
 
     def test_launcher_requirements_are_source_pins(self):
         pins = (SCRIPTS / "requirements-mcp.txt").read_text(encoding="utf-8").splitlines()
