@@ -15,7 +15,7 @@
 | 訊息 | 代表什麼、怎麼做 |
 |---|---|
 | `沒有人登入桌面` | 服務要桌面 session。請使用者登入那台桌面（ssh 的那個帳號）再跑 |
-| `HostName 要是 ts.net 名稱` | serve 網址從 ssh config 的 HostName 來。ssh config 由 dotfiles 管，回報使用者改；serve 真的連不到才在 `hosts.<host>` 改 `mode: forward` |
+| `HostName 要是 ts.net 名稱` | tailscale-serve 網址從 ssh config 的 HostName 來。ssh config 由 dotfiles 管，回報使用者改；tailscale-serve 真的連不到才在 `hosts.<host>` 改 `mode: ssh-forward` |
 | `還沒有常駐 task` | 照 SKILL.md〈服務定義〉第 1 步問，說好再加 `--create-task` |
 | `task 由服務的 skill 建` | 沒有 key 的服務（browser）不建 task。照服務的 skill 問使用者、建好再跑 `up` |
 | `18000–18099 都被佔了` | `local_port: auto` 挑不到 port。用 `ss -ltnp` 看是誰佔著，回報使用者；要用別的 port 就在 `hosts.<host>` 寫死 `local_port` |
@@ -24,11 +24,11 @@
 | `接到的不是 <host> 那支` | 轉發開了，但這台 `local_port` 接到的跟那台自己的 `same_as_host` 欄位不一樣，也就是接到別支 Chrome。轉發已收掉；把印出的 User-Agent 回報使用者，不換 port |
 | `比對不了` | 那台查不到自己的值（ssh 斷、逾時），不代表接錯。轉發留著；確認 `ssh <host>` 正常後重跑 `up`，不用了就 `down` |
 | `開著但沒開 9222` | 那台 `chrome-agent` profile 的 Chrome 開著但沒帶 debug port，`schtasks /run` 會被轉給它。請使用者關掉那個視窗再 `up` |
-| `已經有別的 tailscale serve 設定` | 那台的 serve 有別人的設定，回報使用者，不要蓋掉 |
+| `已經有別的 tailscale serve 設定` | 那台的 tailscale-serve 有別人的設定，回報使用者，不要蓋掉 |
 | `ssh … 跑 PowerShell 沒有回應` | 先確認 `ssh <host>` 連得上、那台是 Windows |
-| `驗證沒過`、`起不來` | 看下面〈serve 模式〉和服務 skill 的 reference.md |
+| `驗證沒過`、`起不來` | 看下面〈tailscale-serve 模式〉和服務 skill 的 reference.md |
 
-## serve 模式（`remote-access up`／`down`）
+## tailscale-serve 模式（`remote-access up`／`down`）
 
 查證日期 2026-11-27，看的是 Windows-MCP `main`（commit `ccbe664`，鎖 fastmcp 4.2.5、uvicorn 0.54.0）的原始碼。
 
@@ -39,9 +39,9 @@
   - 影響：`tailscale serve` 從 127.0.0.1 轉進來，帶呼叫端的 tailnet IP，所以 allowlist 要填 agent 機器的 tailnet IP（#137 prototype 看到的 `100.100.7.68` 就是這樣來的）。區網直連 8000 的人來源不是 loopback，偽造 `X-Forwarded-For` 沒用，繞不過 allowlist。
   - 前提：那台沒把 `FORWARDED_ALLOW_IPS` 設成 `*`。那台本機的程式本來就能從 127.0.0.1 偽造，allowlist 擋不了它們，只能靠 key 擋。
 - **`--config FILE` 可以放 key**：
-  - `serve --config <檔案>` 讀 TOML，支援 `[server]` 的 `transport`、`host`、`port`、`auth_key`，和 `[security]` 的 `ip_allowlist`（[config.py](https://github.com/CursorTouch/Windows-MCP/blob/ccbe664616e3ce62dc65b3bf98fd0a6b2e12c63e/src/windows_mcp/infrastructure/config.py)）。
+  - `tailscale-serve --config <檔案>` 讀 TOML，支援 `[server]` 的 `transport`、`host`、`port`、`auth_key`，和 `[security]` 的 `ip_allowlist`（[config.py](https://github.com/CursorTouch/Windows-MCP/blob/ccbe664616e3ce62dc65b3bf98fd0a6b2e12c63e/src/windows_mcp/infrastructure/config.py)）。
   - 指令列參數和環境變數優先，都沒給才用設定檔（`__main__.py` 的 `_choose_value`、`_param_explicit`）。所以那台的使用者環境變數裡有 `WINDOWS_MCP_AUTH_KEY` 或 `WINDOWS_MCP_IP_ALLOWLIST` 時，會蓋過設定檔：key 不對時 `up` 驗證會失敗並收掉；allowlist 被蓋掉驗證不一定看得出來，那台不要設這兩個變數。
-  - 所以不用包裝腳本：`up` 經 sftp 把 key 放到那台的 `~\.windows-mcp\remote-access.key`，PowerShell 讀完就刪、寫進 `~\.windows-mcp\remote-access.toml`，task 的參數只有 `serve --config <那個檔>`；`down` 會刪掉這個檔。
+  - 所以不用包裝腳本：`up` 經 sftp 把 key 放到那台的 `~\.windows-mcp\remote-access.key`，PowerShell 讀完就刪、寫進 `~\.windows-mcp\remote-access.toml`，task 的參數只有 `tailscale-serve --config <那個檔>`；`down` 會刪掉這個檔。
 - **不加 `--allow-insecure-remote`**：
   - prototype 有加。照 `__main__.py`，有 `auth_key` 時綁 `0.0.0.0` 本來就不會被拒絕。
   - `0.0.0.0` 也不做 Host 檢查，加不加行為一樣。
@@ -71,8 +71,8 @@
   完成條件跟腳本一樣：不帶驗證、帶驗證各回 app 給的碼。剛開的前幾秒可能還不通，隔幾秒重打。
 - **收掉後還在**（`remote-access funnel` 印 `還沒收乾淨`，或手動收完公網還回 `401`）：2026-11-05 在 henry-laptop 實測，Windows 原生 tailscale 從 ssh 前景跑 `tailscale funnel --https=8443 8000`，停掉 ssh 那端後：
   - Windows 上的 `tailscale.exe`（`C:\Program Files\Tailscale\tailscale.exe`）還在跑，公網照樣回 `401`。
-  - 同時 `tailscale funnel status` 印 `# Funnel on:` 後接 `No serve config`：前景 Funnel 不會列成 serve config，數 status 的條數會誤判成 0 條。
-  - `Get-Process tailscale | Stop-Process` 後公網變 `000`，status 仍是 `No serve config`。
+  - 同時 `tailscale funnel status` 印 `# Funnel on:` 後接 `No tailscale-serve config`：前景 Funnel 不會列成 tailscale-serve config，數 status 的條數會誤判成 0 條。
+  - `Get-Process tailscale | Stop-Process` 後公網變 `000`，status 仍是 `No tailscale-serve config`。
 
   所以收的判準看行程數和公網，不看 status。腳本收的時候會停掉那個 port 的 `tailscale funnel` 行程（`TAILSCALE` 是 `powershell.exe …` 或 `.exe` 時從 PowerShell 用 `Get-CimInstance Win32_Process` 對命令列停），停不掉就印 `還沒收乾淨`、exit 1。這時在那台手動停：Windows 跑 `Get-Process tailscale | Stop-Process -Force`，Linux 跑 `pkill -f 'tailscale funnel --https=<port>'`（沒設 operator 加 sudo），再跑 `remote-access funnel check-closed --url https://<機器>.<tailnet>.ts.net:<port>`。`--bg` 留下的設定才會列在 status，`close` 會再 `off` 一次。
   從 WSL 用 `TAILSCALE='powershell.exe … tailscale'` 跑腳本整條（開、驗、SIGTERM 收）**未實測**：2026-11-05 那輪是直接在 Windows 跑 tailscale；腳本從 PowerShell 停 `tailscale.exe` 這段只在假指令的測試裡驗過。

@@ -4,9 +4,9 @@
   remote-access down <服務> <host> [--dry-run]
   remote-access ps [<服務> [<host>]] [--key-env <變數>]
 
-<服務> 是 skill 資料夾 services.yaml 的 services 底下的名稱；<host> 是 ssh config 的 Host。
+<服務> 是控制端私人 services.yaml 的 services 底下的名稱；<host> 是 ssh config 的 Host。
 
-up（serve 模式）：經 ssh 確認那台有人登入桌面（needs_desktop）→ key 經 sftp 放到那台、寫進設定檔 →
+up（tailscale-serve 模式）：經 ssh 確認那台有人登入桌面（needs_desktop）→ key 經 sftp 放到那台、寫進設定檔 →
 `schtasks /run` 常駐的 Interactive task 起 server → `tailscale serve --bg` → 從這邊打 ts.net 網址驗證
 （不帶 key、帶 key 各回 verify 寫的碼）。驗證不過就收掉起了一半的東西、exit 1。已經起好而且驗證過就只回報。
 成功時印 mcp.yaml 裡網址對得上的 MCP 名稱。
@@ -16,7 +16,7 @@ down：停 task 和聽那個 port 的服務行程、關掉轉到那個 port 的 
 task 照 keep 留著或刪掉（keep: false 的 task 由 up 自己建，不用 --create-task）。本來就沒開也 exit 0。
 services.yaml 的 hosts.<host> 可以蓋掉個別 host 的欄位，例如客戶機器的 start 改 keep: false。
 
-up（forward 模式，services.yaml 的 hosts.<host> 設 mode: forward）：server 綁 127.0.0.1、不設 allowlist、
+up（ssh-forward 模式，services.yaml 的 hosts.<host> 設 mode: ssh-forward）：server 綁 127.0.0.1、不設 allowlist、
 不開 serve；agent 這台開 ssh ControlMaster，-L 把 local_port 轉到那台的 port，從 http://127.0.0.1:<local_port> 驗證。
 local_port 是 auto 時從 18000–18099 挑沒被佔、也沒記給別台的 port；寫死的 local_port 被別的程式佔著就報錯、說出是誰，不換 port。
 --local-port 這次 up 改用那個 port，被佔時一樣報錯（browser 要給 chrome-devtools MCP 時轉到 9222）。
@@ -34,7 +34,7 @@ stop.keep_running 的服務 down 只關轉發，服務留在那台（browser 的
 mode: herdr 的服務（cua）沒有 port：up、down、ps 的做法和 `remote-access call` 在 remote_access_cua.py。
 
 ps：查這台 up 過的（服務、host）：up 成功時記到 ~/.local/state/remote-access/connected，down 收乾淨時刪掉。
-記錄只決定查哪幾台，在不在跑照樣即時查（serve 模式查那台的 serve 狀態、port 有沒有在聽；forward 模式查 ssh -O check），
+記錄只決定查哪幾台，在不在跑照樣即時查（tailscale-serve 模式查那台的 serve 狀態、port 有沒有在聽；ssh-forward 模式查 ssh -O check），
 列出服務、host、mode、網址或本機 port、MCP 名稱、驗證結果；ssh 連不上、逾時、沒在跑也列出來。多台同時查，每台最多等 REMOTE_ACCESS_PROBE_TIMEOUT 秒
 （跟 docker-machine ls 一樣：連上後 PowerShell 卡住時 ConnectTimeout 管不到）。只查不動那台。
 不逐台掃 ssh config：太慢，也會到客戶機器跑 PowerShell（#157）。ps <服務> <host> 直接查那台，不看記錄。
@@ -46,7 +46,7 @@ key 每次從 agent 這台的 ~/.config/windows-mcp/auth.env 讀（變數名看 
 那邊只回 ASCII 的 key=value 行，不受 Big5、CLIXML 影響。
 
 環境變數：
-  REMOTE_ACCESS_SERVICES       改讀這個服務定義檔（測試用）
+  REMOTE_ACCESS_SERVICES       整份指定另一個服務配置檔（不合併、不 fallback）
   EXPOSE_PORT_PROBE_INTERVAL   驗證時每次重試間隔秒數，預設 3（測試設 0）
   REMOTE_ACCESS_MCP_FILE       找 MCP 名稱用的 mcp.yaml，預設 ~/.config/skillshare/mcp.yaml
   REMOTE_ACCESS_PROBE_TIMEOUT  ps、up 查一台最多等幾秒，預設 15（測試設短）
@@ -71,9 +71,7 @@ from urllib.parse import urlsplit
 
 from remote_access_auth_env import auth_env_path, load_key
 from remote_access_common import probe as probe_url, run, say, verify
-
-# 測試用 REMOTE_ACCESS_SERVICES 指到別的服務定義
-SERVICES_FILE = Path(os.environ.get("REMOTE_ACCESS_SERVICES") or Path(__file__).resolve().parent.parent / "services.yaml")
+from remote_access_config import load_services
 ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # key 會寫進 TOML 字串，只收不用跳脫的字元
 KEY_RE = re.compile(r"[A-Za-z0-9._~+/=-]{16,}")
@@ -88,14 +86,6 @@ PATH_RE = re.compile(r"/[A-Za-z0-9/._-]*")
 def die(msg):
     say(msg)
     sys.exit(1)
-
-
-def load_services():
-    try:
-        import yaml
-    except ImportError:
-        die("讀 services.yaml 要 PyYAML：python3 -m pip install --user PyYAML（或用系統套件 python3-yaml）")
-    return yaml.safe_load(SERVICES_FILE.read_text())["services"]
 
 
 def mcp_name(url):
@@ -308,7 +298,7 @@ def put_key(host, key):
 
 
 # ==========================================================================
-# forward 模式：ssh -L + ControlMaster。socket 放 agent 這台的 state 目錄
+# ssh-forward 模式：ssh -L + ControlMaster。socket 放 agent 這台的 state 目錄
 # ==========================================================================
 
 def state_dir():
@@ -334,7 +324,7 @@ def set_recorded(service, host, on, svc=None, key_env=None):
     (state_dir() / "connected").write_text("".join(f"{s} {h}\n" for s, h in pairs))
     path = saved_path(service, host)
     if on and svc:
-        port = svc["local_port"] if svc["mode"] == "forward" else None
+        port = svc["local_port"] if svc["mode"] == "ssh-forward" else None
         path.write_text(json.dumps({"local_port": port, "key_env": key_env}))
     elif not on:
         path.unlink(missing_ok=True)
@@ -363,7 +353,7 @@ def pick_port(service, host, current):
 
 
 def forward_alive(host, svc):
-    """forward 模式的轉發開著沒（ssh -O check）。"""
+    """ssh-forward 模式的轉發開著沒（ssh -O check）。"""
     return run(["ssh", "-S", control_socket(host, svc), "-O", "check", host]).returncode == 0
 
 
@@ -407,7 +397,7 @@ def probe(host, svc):
 
 
 def stop(host, svc):
-    forwarded = svc["mode"] == "forward" and forward_alive(host, svc)
+    forwarded = svc["mode"] == "ssh-forward" and forward_alive(host, svc)
     if forwarded:
         forward_close(host, svc)
     if svc["keep_running"]:
@@ -416,7 +406,7 @@ def stop(host, svc):
     after = probe(host, svc)
     # 查不到（ssh 連不上、逾時）不算收乾淨，不然 down 會刪掉記錄、把還在跑的藏起來
     clean = bool(after) and "timeout" not in after and after.get("listen") != "ours" and after.get("serve") != "ours"
-    if svc["mode"] == "forward":
+    if svc["mode"] == "ssh-forward":
         clean = clean and not forward_alive(host, svc)
     return forwarded or out.get("was_running") == "1", clean
 
@@ -434,14 +424,14 @@ def resolve(args):
     if args.host not in hosts:
         die(f"不認得的 host：{args.host}（ssh config 的 Host）。可用的：{'、'.join(hosts) or '（~/.ssh/config 沒有 Host）'}")
     svc = dict(services[args.service])
-    # 個別 host 的覆寫：hosts.<host> 底下的欄位整個蓋掉服務定義的同名欄位（例如 serve 連不到的改 mode: forward）
+    # 個別 host 的覆寫：hosts.<host> 底下的欄位整個蓋掉服務定義的同名欄位（例如 serve 連不到的改 mode: ssh-forward）
     svc.update((svc.pop("hosts", None) or {}).get(args.host) or {})
     svc["name"] = args.service
     if svc.get("mode") not in PS_BY_MODE:
         die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 {'、'.join(PS_BY_MODE)}")
     if svc["mode"] == "herdr":
         return {**svc, "verify": {"path": ""}}  # 沒有 port、task；remote_access_cua 只用到 mode
-    if svc["mode"] == "forward":
+    if svc["mode"] == "ssh-forward":
         if not svc.get("local_port"):
             die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 remote-access 的本機 port 總表）")
         svc["auto_port"] = svc["local_port"] == "auto"
@@ -555,10 +545,10 @@ def cmd_up(args):
         die(f"{auth_env_path()} 沒有 {key_env}：先跑 remote-access key init")
     if keyed and not KEY_RE.fullmatch(key):
         die(f"{key_env} 的 key 格式不對：至少 16 字元，只能英數和 ._~+/=-")
-    forward = svc["mode"] == "forward"
+    forward = svc["mode"] == "ssh-forward"
     allow = []
     if args.local_port is not None and not forward:
-        die(f"--local-port 只用在 forward 模式：{args.service} 在 {args.host} 是 {svc['mode']}")
+        die(f"--local-port 只用在 ssh-forward 模式：{args.service} 在 {args.host} 是 {svc['mode']}")
     if args.local_port is not None and not 0 < args.local_port < 65536:
         die(f"--local-port 要是 1–65535：{args.local_port}")
     # ssh -O check 只看這台的 socket，dry-run 也查
@@ -582,7 +572,7 @@ def cmd_up(args):
                 die(f"tailscale ip -4 {name} 查不到 IP：services.yaml 的 allow 要是 tailnet 裡的機器名稱")
             allow.append(ip)
         if not allow:
-            die(f"{args.service} 的 allow 是空的：serve 模式要列允許連進來的 agent 機器")
+            die(f"{args.service} 的 allow 是空的：tailscale-serve 模式要列允許連進來的 agent 機器")
         url = f"https://{hostname}"
     path = svc["verify"].get("path", "/")
     key_from = f"，key 從 {key_env}" if keyed else "，沒有 key"
@@ -703,7 +693,7 @@ def cmd_down(args):
         return
     if args.dry_run:
         say(f"[dry-run] {args.host}：停 {svc['task']['name']} 和聽 {svc['port']} 的 {svc['match']}、"
-            f"{'關 ssh 轉發' if svc['mode'] == 'forward' else '關 serve'}、"
+            f"{'關 ssh 轉發' if svc['mode'] == 'ssh-forward' else '關 tailscale serve'}、"
             f"刪那台的設定檔，task {'留著' if svc['task']['keep'] else '刪掉'}")
         return
     was, clean = stop(args.host, svc)
@@ -726,7 +716,7 @@ def ps_verify(host, svc, base, key_env=None):
 
 
 def ps_serve(svc, host):
-    """serve 模式：回 (驗證打的網址, 驗不了的原因)；HostName 不是 ts.net 回 None。"""
+    """tailscale-serve 模式：回 (驗證打的網址, 驗不了的原因)；HostName 不是 ts.net 回 None。"""
     hostname = ssh_hostname(host)
     if not hostname.endswith(".ts.net"):
         return None
@@ -740,7 +730,7 @@ def ps_serve(svc, host):
 
 
 def ps_forward(svc, host):
-    """forward 模式：網址是本機 port。轉發沒開（ssh -O check）時再問那台，在跑就列出來、說驗不了。"""
+    """ssh-forward 模式：網址是本機 port。轉發沒開（ssh -O check）時再問那台，在跑就列出來、說驗不了。"""
     base = f"http://127.0.0.1:{svc['local_port']}"
     if forward_alive(host, svc):
         return base, ""
@@ -758,7 +748,7 @@ def cua():
     return remote_access_cua
 
 
-PS_BY_MODE = {"serve": ps_serve, "forward": ps_forward, "herdr": lambda svc, host: cua().ps_state(host)}
+PS_BY_MODE = {"tailscale-serve": ps_serve, "ssh-forward": ps_forward, "herdr": lambda svc, host: cua().ps_state(host)}
 
 
 def running(service=None, host=None):
@@ -766,8 +756,10 @@ def running(service=None, host=None):
 
     給了 host 就直接查那台，沒在跑不列；沒給就查 up 記下來的（recorded），沒在跑、連不上也列。
     """
+    # 包含空記錄的 ps 也先驗配置；ssh -G 可能觸發 Match exec，不能在驗證前執行。
+    services = load_services()
     if host:
-        pairs = [(name, host) for name in ([service] if service else load_services())]
+        pairs = [(name, host) for name in ([service] if service else services)]
     else:
         pairs = [p for p in recorded() if not service or p[0] == service]
     found, hosts, seen = [], ssh_hosts(), set()
@@ -839,7 +831,7 @@ def main(argv, prog):
                             help="那台還沒有常駐 task 時建一個（會一直留著，先問使用者）")
         parser.add_argument("--key-env", help="改用 auth.env 裡這個變數名的 key（預設看 services.yaml 的 key.env）")
         parser.add_argument("--local-port", type=int,
-                            help="forward 模式這次改轉到這台的這個 port（例如 browser 給 chrome-devtools MCP 用 9222）；被佔就報錯，不換")
+                            help="ssh-forward 模式這次改轉到這台的這個 port（例如 browser 給 chrome-devtools MCP 用 9222）；被佔就報錯，不換")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)
     (cmd_up if cmd == "up" else cmd_down)(args)

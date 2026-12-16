@@ -39,7 +39,7 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 
 工具本身故障（起不來、讀不到視窗）才換另一種，回報時寫哪種為什麼失敗；被權限或使用者擋下來時停，問使用者。都沒裝時問使用者要裝哪種。
 
-新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。`remote-access` 的 `services.yaml` 只在它要從別台起、收時才加。
+新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。要從別台起、收時，照 remote-access 的配置說明加入控制端私人 `services.yaml`；公開的格式範例在 [services.example.yaml](../remote-access/services.example.yaml)。
 
 不管哪種，〈[操作時](#操作時)〉都適用。
 

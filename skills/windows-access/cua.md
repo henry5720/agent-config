@@ -2,6 +2,10 @@
 
 [Cua Driver](https://github.com/trycua/cua) 沒有接成 MCP，用 `remote-access` CLI 起、呼叫、收。它經那台 herdr 的 pane 跑，因為一般權限的常駐程式會拒絕 ssh 來的呼叫（[trycua/cua#4957](https://github.com/trycua/cua/issues/4957)）。
 
+## 安裝
+
+需要安裝時先取得使用者同意，使用 [官方 Cua Driver installer](https://cua.ai/driver/install.ps1)，不是包含其他元件的一般 Cua installer。配合 remote-access 按需起收，指定 `-NoAutoStart -NoConnect -NoTest -NoPathUpdate`：不建立登入自動啟動 task、不改 agent MCP、不跑 installer 的操作測試，也不改 PATH；adapter 使用官方固定路徑。使用 `-RequireSignature` 驗證官方發行檔，失敗就停止，不關閉驗證重試。
+
 ## 步驟
 
 1. **起**：`remote-access up cua <host>`，重跑安全。使用者在那台 herdr 看得到 workspace `remote-access-cua`。
@@ -22,6 +26,8 @@
    完成條件：印出 `已收乾淨` 或 `本來就沒開`。別人起的常駐程式它會留著。
 
 ## 坑
+
+- 官方 `bin` 與 `packages/current` 使用 junction，elevated SSH 可能查不到預設 executable，即使實際 release binary 已存在。不能只憑 SSH 的 `Test-Path` 判定未安裝；新版 adapter 在一般權限的桌面 pane 檢查，缺檔仍回報 `nocua`。不要改 Windows 權限或改用 elevated daemon 繞過。
 
 - `element_token` 只在同一個 `session`、最近一次 `get_window_state` 有效，每次點之前重讀。
 - 截圖：`call cua <host> get_window_state '<json>' --screenshot <這台的檔案>`；整個桌面用 `get_desktop_state`。

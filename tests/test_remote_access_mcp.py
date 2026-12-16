@@ -92,7 +92,7 @@ class McpTest(ServeFixture):
         svc = services["services"]["windows-mcp"]
         self.assertEqual((svc["local_port"], svc["mcp"]), ("auto", "windows-mcp"))
         svc["proxy"]["local_stdio"] = str(self.local)  # 絕對路徑蓋掉從 skills/ 算起的
-        svc["hosts"] = {h: {"mode": "forward"} for h in ("box", "laptop", "other-box")}
+        svc["hosts"] = {h: {"mode": "ssh-forward"} for h in ("box", "laptop", "other-box")}
         path = root / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env.update(REMOTE_ACCESS_SERVICES=str(path), REMOTE_ACCESS_MCP_TTL="0", REMOTE_ACCESS_PROBE_TIMEOUT="3")
@@ -216,7 +216,7 @@ class McpTest(ServeFixture):
         first, second, hosts = self.mcp(run)
         self.assertEqual(self.text(first), "box")
         self.assertTrue(second.is_error)
-        self.assertIn("box（forward）呼叫 whoami 失敗", self.text(second))
+        self.assertIn("box（ssh-forward）呼叫 whoami 失敗", self.text(second))
         self.assertIn("box", self.text(hosts))
 
     def test_host_left_out(self):
@@ -259,7 +259,7 @@ class McpTest(ServeFixture):
         self.set_key("WINDOWS_MCP_AUTH_KEY", "another-key-0123456789")
         result = self.call("whoami", host="box")
         self.assertTrue(result.is_error)
-        self.assertIn("box（forward）呼叫 whoami 失敗：Server returned an error response", self.text(result))
+        self.assertIn("box（ssh-forward）呼叫 whoami 失敗：Server returned an error response", self.text(result))
         self.assertIn("key 不對也會這樣", self.text(result))
 
     def test_key_is_read_from_auth_env_not_env(self):
@@ -305,7 +305,7 @@ class McpTest(ServeFixture):
         self.assertEqual(shot.content[0].data, png("local-desktop"))
         self.assertEqual((Path(self.tmp.name) / "local-starts").read_text().count("x"), 1)  # stdio 留著重用
         self.assertRegex(self.text(hosts), r"laptop\s+local")
-        self.assertRegex(self.text(hosts), r"box\s+forward")
+        self.assertRegex(self.text(hosts), r"box\s+ssh-forward")
         # 本機加一台 up 的：不填 host 就不知道是哪台
         self.assertIn("有 2 台能用", self.text(self.call("whoami")))
 
@@ -327,7 +327,7 @@ class McpTest(ServeFixture):
     def test_list_hosts_shows_mode_and_port(self):
         port = self.fake_up("box")
         text = self.text(self.call("list_hosts"))
-        self.assertRegex(text, rf"box\s+forward\s+http://127\.0\.0\.1:{port}/mcp")
+        self.assertRegex(text, rf"box\s+ssh-forward\s+http://127\.0\.0\.1:{port}/mcp")
 
     def test_service_without_proxy_is_refused(self):
         code, out = self.run_cli([sys.executable, str(ENTRY), "mcp", "browser"])
@@ -342,7 +342,7 @@ class AutoPortTest(ServeFixture):
     def setUp(self):
         super().setUp()
         services = yaml.safe_load(SERVICES.read_text())
-        services["services"]["windows-mcp"]["hosts"] = {"box": {"mode": "forward"}}
+        services["services"]["windows-mcp"]["hosts"] = {"box": {"mode": "ssh-forward"}}
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
@@ -368,7 +368,7 @@ class AutoPortTest(ServeFixture):
         self.assertIn(f"網址：http://127.0.0.1:{port}/mcp", out)
         self.assertIn("MCP：windows-mcp，工具帶 host: box", out)
         rows, out = self.ps_rows()
-        self.assertEqual(rows, [["windows-mcp", "box", "forward", f"http://127.0.0.1:{port}/mcp", "windows-mcp", "通過"]], out)
+        self.assertEqual(rows, [["windows-mcp", "box", "ssh-forward", f"http://127.0.0.1:{port}/mcp", "windows-mcp", "通過"]], out)
         # 重跑 up：轉發開著，用記下的那個，不重挑
         code, out = self.run_cli([*UP, "windows-mcp", "box"])
         self.assertIn(f"已經起好：http://127.0.0.1:{port}/mcp", out)

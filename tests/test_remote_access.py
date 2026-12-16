@@ -612,7 +612,7 @@ class EntryTest(FakeBinTest):
 
 
 # ==========================================================================
-# up／down：serve 模式接一台 windows-mcp
+# up／down：tailscale-serve 模式接一台 windows-mcp
 # ==========================================================================
 
 UP = [sys.executable, str(ENTRY), "up"]
@@ -792,7 +792,7 @@ for line in sys.stdin:
 
 FAKE_SERVE_TAILSCALE = r"""#!/usr/bin/env bash
 echo "tailscale $*" >> "$FAKE_STATE/calls"
-if [ "$1 $2 $3" = "ip -4 company-ec2" ]; then echo "__EC2_IP__"; exit 0; fi
+if [ "$1 $2 $3" = "ip -4 agent-controller" ]; then echo "__EC2_IP__"; exit 0; fi
 exit 1
 """.replace("__EC2_IP__", EC2_IP)
 
@@ -867,6 +867,11 @@ class ServeFixture(unittest.TestCase):
             "EXPOSE_PORT_PROBE_INTERVAL": "0",
             "WINDOWS_MCP_AUTH_KEY": "env-key-is-ignored-0123",  # 不讀環境變數：放錯的值
         }
+        self.env.pop("REMOTE_ACCESS_SERVICES", None)
+        self.env["XDG_CONFIG_HOME"] = str(home / ".config")
+        self.services_file = home / ".config" / "remote-access" / "services.yaml"
+        self.services_file.parent.mkdir(parents=True)
+        shutil.copyfile(SERVICES, self.services_file)
         self.set_key("WINDOWS_MCP_AUTH_KEY", SERVE_KEY)
 
     def set_key(self, name, value):
@@ -905,7 +910,7 @@ class ServeTest(ServeFixture):
         # 一筆 MCP 接所有機器（remote-access mcp），印名稱和要帶的 host
         self.assertIn("MCP：windows-mcp，工具帶 host: box", out)
         self.assertIn("/mcp 重連一次", out)
-        # key 經 sftp 到那台、寫進設定檔，暫存檔讀完就刪；allowlist 是 company-ec2 的 tailnet IP
+        # key 經 sftp 到那台、寫進設定檔，暫存檔讀完就刪；allowlist 是假控制端的 tailnet IP
         self.assertEqual(self.read("config"), SERVE_KEY)
         self.assertFalse(self.has("keyfile"))
         self.assertIn(EC2_IP, self.read("scripts"))
@@ -1072,10 +1077,10 @@ class ServeTest(ServeFixture):
         skill = Path(self.tmp.name) / "remote-access"
         shutil.copytree(RA_SCRIPTS.parent, skill)
         import yaml
-        services = yaml.safe_load((skill / "services.yaml").read_text())
+        services = yaml.safe_load(self.services_file.read_text())
         services["services"]["windows-mcp"]["hosts"] = {
             "client-box": {"start": [{"task": {"name": "remote-access-windows-mcp", "keep": False}}]}}
-        (skill / "services.yaml").write_text(yaml.safe_dump(services, allow_unicode=True))
+        self.services_file.write_text(yaml.safe_dump(services, allow_unicode=True))
         with open(Path(self.env["HOME"]) / ".ssh" / "config", "a") as f:
             f.write("\nHost client-box\n  HostName client-box.tail123.ts.net\n")
         entry = [sys.executable, str(skill / "scripts" / "remote-access")]
@@ -1128,8 +1133,8 @@ class ServeTest(ServeFixture):
             self.assertEqual(code, 0, out)
         rows, _ = self.ps_rows()
         self.assertEqual(rows, [
-            ["windows-mcp", "box", "serve", f"https://{WIN_HOST}/mcp", "windows-mcp", "通過"],
-            ["windows-mcp", "laptop", "serve", "https://laptop.tail123.ts.net/mcp", "windows-mcp", "通過"],
+            ["windows-mcp", "box", "tailscale-serve", f"https://{WIN_HOST}/mcp", "windows-mcp", "通過"],
+            ["windows-mcp", "laptop", "tailscale-serve", "https://laptop.tail123.ts.net/mcp", "windows-mcp", "通過"],
         ])
         code, out = self.run_cli([*DOWN, "windows-mcp", "box"])
         self.assertEqual(code, 0, out)
@@ -1156,7 +1161,7 @@ class ServeTest(ServeFixture):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
         self.env["FAKE_ONLY_HOST"] = "nobody"
         rows, out = self.ps_rows()
-        self.assertEqual(rows[0][1:3] + [" ".join(rows[0][5:])], ["box", "serve", "ssh 連不上（重跑 up，不用了就 down）"], out)
+        self.assertEqual(rows[0][1:3] + [" ".join(rows[0][5:])], ["box", "tailscale-serve", "ssh 連不上（重跑 up，不用了就 down）"], out)
         self.env.pop("FAKE_ONLY_HOST")
         # 那台重開機過：服務不在了，但記錄還在
         for name in ("listen", "serve"):
@@ -1241,10 +1246,10 @@ class ServeTest(ServeFixture):
 
 
 # ==========================================================================
-# up／down：forward 模式（ssh -L + ControlMaster）
+# up／down：ssh-forward 模式（ssh -L + ControlMaster）
 # ==========================================================================
 
-SERVICES = ROOT / "skills" / "remote-access" / "services.yaml"
+SERVICES = ROOT / "skills" / "remote-access" / "services.example.yaml"
 
 
 def free_port():
@@ -1262,9 +1267,9 @@ class ForwardTest(ServeFixture):
         self.local_port = free_port()
         services = yaml.safe_load(SERVICES.read_text())
         svc = services["services"]["windows-mcp"]
-        self.assertEqual(svc["mode"], "serve")  # 預設維持 serve，forward 只靠 host 覆寫
+        self.assertEqual(svc["mode"], "tailscale-serve")  # 預設維持 serve，forward 只靠 host 覆寫
         svc["local_port"] = self.local_port
-        svc["hosts"] = {"box": {"mode": "forward"}}
+        svc["hosts"] = {"box": {"mode": "ssh-forward"}}
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
@@ -1318,11 +1323,11 @@ class ForwardTest(ServeFixture):
     def test_forward_ps_lists_local_port(self):
         self.run_cli([*UP, "windows-mcp", "box", "--create-task"])
         rows, out = self.ps_rows()
-        self.assertEqual(rows, [["windows-mcp", "box", "forward", f"http://127.0.0.1:{self.local_port}/mcp", "windows-mcp", "通過"]])
+        self.assertEqual(rows, [["windows-mcp", "box", "ssh-forward", f"http://127.0.0.1:{self.local_port}/mcp", "windows-mcp", "通過"]])
         # 那台還在跑、這台的轉發斷了：照樣列出來，說驗不了
         (self.state / "master").unlink()
         rows, out = self.ps_rows()
-        self.assertEqual(rows[0][2:5] + [" ".join(rows[0][5:])], ["forward", f"http://127.0.0.1:{self.local_port}/mcp", "windows-mcp", "在跑但轉發沒開（重跑 up，不用了就 down）"], out)
+        self.assertEqual(rows[0][2:5] + [" ".join(rows[0][5:])], ["ssh-forward", f"http://127.0.0.1:{self.local_port}/mcp", "windows-mcp", "在跑但轉發沒開（重跑 up，不用了就 down）"], out)
         self.run_cli([*DOWN, "windows-mcp", "box"])
         rows, out = self.ps_rows()
         self.assertEqual(rows, [], out)
@@ -1359,7 +1364,7 @@ class BrowserTest(ServeFixture):
         self.local_port = free_port()
         services = yaml.safe_load(SERVICES.read_text())
         svc = services["services"]["browser"]
-        self.assertEqual((svc["mode"], svc["port"], svc["local_port"], svc["mcp_local_port"]), ("forward", 9222, "auto", 9222))
+        self.assertEqual((svc["mode"], svc["port"], svc["local_port"], svc["mcp_local_port"]), ("ssh-forward", 9222, "auto", 9222))
         # 寫死成空的 port，當成 chrome-devtools MCP 的 9222（up --local-port 9222 的情況）
         svc["local_port"] = svc["mcp_local_port"] = self.local_port
         path = Path(self.tmp.name) / "services.yaml"
@@ -1477,7 +1482,7 @@ class BrowserTest(ServeFixture):
         code, out = self.run_cli([*PS])
         self.assertEqual(code, 0, out)
         row = [l.split() for l in out.splitlines() if l.startswith("browser ")]
-        self.assertEqual(row, [["browser", "box", "forward", f"http://127.0.0.1:{self.local_port}/json/version",
+        self.assertEqual(row, [["browser", "box", "ssh-forward", f"http://127.0.0.1:{self.local_port}/json/version",
                                 "chrome-devtools", "通過"]], out)
         code, out = self.run_cli([*DOWN, "browser", "box"])
         self.assertEqual(code, 0, out)
@@ -1536,13 +1541,13 @@ class BrowserMultiHostTest(ServeFixture):
         self.assertTrue(all(18000 <= p < 18100 for p in ports.values()), ports)
         self.assertNotEqual(ports["box"], ports["laptop"])
         rows, out = self.browser_rows()
-        self.assertEqual(sorted(rows), [["browser", h, "forward", f"http://127.0.0.1:{ports[h]}/json/version", "-", "通過"]
+        self.assertEqual(sorted(rows), [["browser", h, "ssh-forward", f"http://127.0.0.1:{ports[h]}/json/version", "-", "通過"]
                                         for h in ("box", "laptop")], out)
         code, out = self.run_cli([*DOWN, "browser", "box"])
         self.assertEqual(code, 0, out)
         self.assertIsNone(self.saved_port("box"))
         rows, out = self.browser_rows()
-        self.assertEqual(rows, [["browser", "laptop", "forward", f"http://127.0.0.1:{ports['laptop']}/json/version", "-", "通過"]], out)
+        self.assertEqual(rows, [["browser", "laptop", "ssh-forward", f"http://127.0.0.1:{ports['laptop']}/json/version", "-", "通過"]], out)
 
     def test_local_port_for_chrome_devtools_mcp(self):
         code, out = self.run_cli([*UP, "browser", "box", "--local-port", str(self.mcp_port)])
@@ -1551,7 +1556,7 @@ class BrowserMultiHostTest(ServeFixture):
         self.assertIn("MCP：chrome-devtools，", out)
         self.assertEqual(self.read("master"), f"127.0.0.1:{self.mcp_port}:127.0.0.1:9222")
         rows, out = self.browser_rows()
-        self.assertEqual(rows, [["browser", "box", "forward", f"http://127.0.0.1:{self.mcp_port}/json/version",
+        self.assertEqual(rows, [["browser", "box", "ssh-forward", f"http://127.0.0.1:{self.mcp_port}/json/version",
                                  "chrome-devtools", "通過"]], out)
         # 重跑 up 不帶 --local-port、或帶同一個：轉發開著，照記下的報
         for extra in ([], ["--local-port", str(self.mcp_port)]):
@@ -1613,7 +1618,7 @@ class BrowserMultiHostTest(ServeFixture):
         self.set_key("WINDOWS_MCP_AUTH_KEY", SERVE_KEY)
         code, out = self.run_cli([*UP, "windows-mcp", "box", "--local-port", "18050"])
         self.assertEqual(code, 1, out)
-        self.assertIn("--local-port 只用在 forward", out)
+        self.assertIn("--local-port 只用在 ssh-forward", out)
 
 
 # ==========================================================================
@@ -1754,7 +1759,7 @@ class KeyTest(ServeFixture):
         import yaml
         services = yaml.safe_load(SERVICES.read_text())
         services["services"]["windows-mcp"]["local_port"] = free_port()
-        services["services"]["windows-mcp"]["hosts"] = {"box": {"mode": "forward"}}
+        services["services"]["windows-mcp"]["hosts"] = {"box": {"mode": "ssh-forward"}}
         path = Path(self.tmp.name) / "services.yaml"
         path.write_text(yaml.safe_dump(services, allow_unicode=True))
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
@@ -1810,6 +1815,15 @@ class CuaTest(ServeFixture):
         code, out = self.run_cli([*DOWN, "cua", "box"])
         self.assertEqual(code, 0, out)
         self.assertIn("本來就沒開", out)
+
+    def test_driver_junction_is_checked_in_desktop_runner_not_ssh(self):
+        self.up()
+        scripts = (self.state / "scripts").read_text()
+        self.assertNotIn(r"Programs\Cua\cua-driver\bin\cua-driver.exe", scripts)
+        runner = (self.state / "cua" / "run.ps1").read_text()
+        self.assertIn("missing-driver", runner)
+        self.assertIn("missing-driver", scripts)
+        self.assertLess(runner.index("$Mode -eq 'serve'"), runner.index("missing-driver"))
 
     def test_daemon_started_by_someone_else_is_borrowed_and_left_running(self):
         (self.state / "daemon").write_text("foreign")

@@ -1,14 +1,14 @@
 # windows-access reference
 
-出問題時才讀。server 本身的坑所有 HTTP 模式都會遇到；經過 Funnel、quick tunnel 的坑和 `remote-access up` 的 serve 模式在 `remote-access` skill 的 reference.md。
+出問題時才讀。server 本身的坑所有 HTTP 模式都會遇到；經過 Funnel、quick tunnel 的坑和 `remote-access up` 的 tailscale-serve 模式在 `remote-access` skill 的 reference.md。
 
 ## server 本身
 
-- **從 ssh 起的 server 一啟動就結束**：ssh 進 Windows（或 ssh 進去再叫 `wsl.exe`、`powershell.exe`）是沒有互動桌面的 session，`serve` 在 lifespan 丟 `RuntimeError: No active interactive desktop for physical input control` 就結束（2026-11-05 在 henry-laptop 實測）。所以 `remote-access up` 用 Interactive scheduled task 起，要有人登入著桌面；沒人登入時它先報 `沒有人登入桌面`，不會起到一半。2026-11-05 在 henry-laptop、2026-11-22 在一台客戶的 Windows 主機（PowerShell 5.1，windows-mcp 用 uv tool 裝、經 PATH 找到）用 Interactive task 起成功。
+- **從 ssh 起的 server 一啟動就結束**：ssh 進 Windows（或 ssh 進去再叫 `wsl.exe`、`powershell.exe`）是沒有互動桌面的 session，`tailscale-serve` 在 lifespan 丟 `RuntimeError: No active interactive desktop for physical input control` 就結束（2026-11-05 在 henry-laptop 實測）。所以 `remote-access up` 用 Interactive scheduled task 起，要有人登入著桌面；沒人登入時它先報 `沒有人登入桌面`，不會起到一半。2026-11-05 在 henry-laptop、2026-11-22 在一台客戶的 Windows 主機（PowerShell 5.1，windows-mcp 用 uv tool 裝、經 PATH 找到）用 Interactive task 起成功。
 - **server 跑著時換 key 不生效**：`auth --force` 只改 `config.toml`，跑著的 server 繼續收舊 key（2026-11-05 在 henry-laptop 實測舊 key 仍回 `200`）。換 key 一律先停 server；`remote-access key rotate` 重起 server，`windows-mcp-http.ps1` 的 `start`（有 server 在聽就拒絕）和 `rotate` 都是先停再換。
 - **`/mcp/` 會 307 轉到 `/mcp`**：有些 client 不跟 POST redirect，所以直接給 `/mcp`。
-- **log 在 server 的最小化視窗**：手動 `serve` 不寫檔；`~\.windows-mcp\server.log` 只有 scheduled task 會寫。
-- **`serve` 沒帶 `--transport` 時**，會照 `config.toml` 的 transport 起 server。`auth` 會把它寫成 HTTP，所以 stdio 一定要明寫 `--transport stdio`。
+- **log 在 server 的最小化視窗**：手動 `tailscale-serve` 不寫檔；`~\.windows-mcp\server.log` 只有 scheduled task 會寫。
+- **`tailscale-serve` 沒帶 `--transport` 時**，會照 `config.toml` 的 transport 起 server。`auth` 會把它寫成 HTTP，所以 stdio 一定要明寫 `--transport stdio`。
 - **綁 loopback 時會檢查 `Host` header**：只接受 `localhost`、`127.0.0.1`、`[::1]`。這版沒有可以加 allowed hosts 的選項（`windows_mcp/__main__.py` 的 DNS rebinding 段），綁 `0.0.0.0` 時不檢查。其他值一律回 400，訊息是 Invalid host header。
 - **要先建 session**：streamable HTTP 直接打 `tools/list` 不會成功。順序是 POST `initialize` → 從回應 header 取 `Mcp-Session-Id` → 送 `notifications/initialized` → 之後每個請求都帶 `Mcp-Session-Id` header。MCP client 會自己做，手動用 curl 打才要照這個順序。
 - **MCP streamable HTTP 用 SSE 回應**（`initialize`、`tools/list` 回 `text/event-stream`）。走 quick tunnel 時某個操作卡住或斷線先懷疑它（`remote-access` 的 reference.md〈quick tunnel 專屬〉）。
