@@ -34,7 +34,7 @@ jobs:
             major: 7
     env:
       TEST_POWERSHELL: ${{ matrix.powershell }}
-      CUA_PRODUCER_SHA: 16a7861b35e1d273bf3683e5a45953eb36b8ef44
+      CUA_PRODUCER_SHA: 1fe0e80c62839c52e71c75aba50f6d4bc1106456
       CUA_CONSUMER_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4

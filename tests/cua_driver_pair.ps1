@@ -1,7 +1,7 @@
 param([string]$ProducerRoot, [string]$Locator)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-$pin = '16a7861b35e1d273bf3683e5a45953eb36b8ef44'
+$pin = '1fe0e80c62839c52e71c75aba50f6d4bc1106456'
 $actualPin = (& git -C $ProducerRoot rev-parse HEAD | Out-String).Trim()
 if ($LASTEXITCODE -ne 0 -or $actualPin -cne $pin) { throw "Wrong producer checkout: $actualPin" }
 Write-Host "producer checkout=$actualPin"
