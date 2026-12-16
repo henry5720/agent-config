@@ -19,7 +19,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: |
           uv run --isolated --no-project --with-requirements tests/requirements.txt \
-            python3 -B -m unittest discover -s tests -v
+            python3 -B tests/run_tests.py
 
   windows:
     # 只有 windows-mcp-http.ps1 在 Windows 原生跑；其他測試用 bash 寫的假指令
@@ -41,4 +41,4 @@ jobs:
           $v = & $env:TEST_POWERSHELL -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
           "$env:TEST_POWERSHELL $v"
           if (([version]$v).Major -ne ${{ matrix.major }}) { "要 ${{ matrix.major }}.x"; exit 1 }
-          uv run --isolated --no-project python -B -m unittest discover -s tests -p test_windows_access.py -v
+          uv run --isolated --no-project python -B tests/run_tests.py -p test_windows_access.py
