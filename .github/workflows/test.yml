@@ -22,7 +22,7 @@ jobs:
             python3 -B tests/run_tests.py
 
   windows:
-    # 只有 windows-mcp-http.ps1 在 Windows 原生跑；其他測試用 bash 寫的假指令
+    # 原生 PowerShell fixture：windows-access、Cua locator 與 pinned producer 配對；不操作真桌面
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -34,11 +34,41 @@ jobs:
             major: 7
     env:
       TEST_POWERSHELL: ${{ matrix.powershell }}
+      CUA_PRODUCER_SHA: 1fe0e80c62839c52e71c75aba50f6d4bc1106456
+      CUA_CONSUMER_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CUA_CONSUMER_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: henry5720/dotfiles
+          ref: ${{ env.CUA_PRODUCER_SHA }}
+          path: .ci-dotfiles-producer
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
       - run: |
           $v = & $env:TEST_POWERSHELL -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
           "$env:TEST_POWERSHELL $v"
           if (([version]$v).Major -ne ${{ matrix.major }}) { "要 ${{ matrix.major }}.x"; exit 1 }
           uv run --isolated --no-project python -B tests/run_tests.py -p test_windows_access.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project python -B tests/run_tests.py -p test_cua_driver.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Cua pinned producer-pointer-locator integration
+        run: |
+          $consumer = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $consumer -cne $env:CUA_CONSUMER_SHA) { throw "Wrong consumer head: $consumer" }
+          $producer = (git -C .ci-dotfiles-producer rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $producer -cne $env:CUA_PRODUCER_SHA) { throw "Wrong producer head: $producer" }
+          "consumer head=$consumer producer head=$producer"
+          $locator = Join-Path $env:RUNNER_TEMP 'cua-pair-locator.ps1'
+          try {
+            uv run --isolated --no-project python -B -c "import sys;from pathlib import Path;sys.path.insert(0,'skills/remote-access/scripts');from remote_access_cua import DRIVER_LOCATOR;Path(sys.argv[1]).write_text(DRIVER_LOCATOR,encoding='ascii')" $locator
+            if ($LASTEXITCODE -ne 0) { throw 'Locator export failed' }
+            & $env:TEST_POWERSHELL -NoProfile -NonInteractive -File tests/cua_driver_pair.ps1 -ProducerRoot .ci-dotfiles-producer -Locator $locator
+            if ($LASTEXITCODE -ne 0) { throw 'Cua pair integration failed' }
+          } finally {
+            Remove-Item -LiteralPath $locator -Force -ErrorAction Stop
+          }
