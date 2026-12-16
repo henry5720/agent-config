@@ -36,6 +36,7 @@ TOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 CALL_TIMEOUT = 60
 
 # 在 pane 裡（一般權限、桌面 session）跑的腳本，只能有 ASCII。
+# 官方 bin 使用 junction；driver 的存在檢查也放這裡，避免 elevated SSH 誤判為缺檔。
 # 用 Start-Process 直接把檔案接到 stdin／stdout：內容不經 PowerShell 的編碼轉換
 RUNNER = r"""param([string]$Mode, [string]$Id, [string]$Tool, [switch]$Shot)
 Set-Location -LiteralPath $PSScriptRoot
@@ -43,6 +44,7 @@ $cua = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
 if ($Mode -eq 'serve') {
   $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
   if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Set-Content elevated 1; 'elevated: refuse to run Cua'; exit 1 }
+  if (-not (Test-Path -LiteralPath $cua)) { Set-Content missing-driver 1; 'missing driver'; exit 1 }
   & $cua serve
   exit
 }
@@ -101,17 +103,17 @@ function Mine {
 """
 
 UP = r"""
-if (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'))) { 'error=nocua'; exit 1 }
 Find
 if ($Ws -and -not $CallPane) { $null = Api tab create --workspace $Ws --cwd $HOME --no-focus; Find }
 if (-not $Ws) { $null = Api workspace create --label $Label --cwd $HOME --no-focus; Find }
 if (@(Mine).Count) { 'daemon=running'; exit 0 }
 if (@(Daemons).Count) { 'daemon=foreign'; exit 0 }
 if (-not $DaemonPane) { $null = Api tab create --workspace $Ws --label cua-daemon --cwd $HOME --no-focus; Find }
-Remove-Item -LiteralPath "$Dir\elevated" -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath "$Dir\elevated", "$Dir\missing-driver" -ErrorAction SilentlyContinue
 & herdr pane run $DaemonPane "$Run serve" *> $null
 for ($i = 0; $i -lt 30; $i++) {
   if (Test-Path -LiteralPath "$Dir\elevated") { 'error=elevated'; exit 1 }
+  if (Test-Path -LiteralPath "$Dir\missing-driver") { 'error=nocua'; exit 1 }
   if (@(Mine).Count -and @([IO.Directory]::GetFiles('\\.\pipe\') -match '\\cua-driver$').Count) { 'daemon=started'; exit 0 }
   Start-Sleep -Seconds 1
 }

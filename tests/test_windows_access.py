@@ -43,7 +43,7 @@ class McpYamlTest(unittest.TestCase):
         # mcp.yaml 的 windows-mcp 是 remote-access mcp windows-mcp；本機那條跑 services.yaml 的 proxy.local_stdio
         text = (ROOT / "mcp.yaml").read_text(encoding="utf-8")
         self.assertRegex(text, r"windows-mcp:\n    command: remote-access\n    args: \[mcp, windows-mcp\]")
-        services = (ROOT / "skills" / "remote-access" / "services.yaml").read_text(encoding="utf-8")
+        services = (ROOT / "skills" / "remote-access" / "services.example.yaml").read_text(encoding="utf-8")
         path = re.search(r"local_stdio: (\S+windows-mcp-stdio)", services).group(1)
         self.assertTrue((ROOT / "skills" / path).is_file(), path)
 
