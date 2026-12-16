@@ -21,6 +21,7 @@ if ((Get-CuaDriverArch) -cne 'x86_64') { throw 'This hosted integration requires
 
 $root = Join-Path $env:RUNNER_TEMP ('cua-pair-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $root | Out-Null
+$script:fixtureRoot = $root
 $oldLocal = $env:LOCALAPPDATA
 $oldCalls = $env:CUA_PAIR_CALLS
 try {
@@ -64,7 +65,7 @@ public class Fixture {
         $package = Join-Path $DestinationPath "cua-driver-rs-$script:requested-windows-x86_64"
         New-Item -ItemType Directory -Force $package | Out-Null
         foreach ($name in 'cua-driver.exe', 'cua-driver-uia.exe', 'cua-cursor-theme.exe') {
-            Copy-Item (Join-Path $root "$script:fixtureVersion.exe") (Join-Path $package $name)
+            Copy-Item (Join-Path $script:fixtureRoot "$script:fixtureVersion.exe") (Join-Path $package $name)
         }
         foreach ($name in 'cua_driver_abi.h', 'cua_driver_node_runtime.node', 'cua_driver_sdk.dll', 'LICENSE', 'THIRD_PARTY_NOTICES.md') {
             [IO.File]::WriteAllText((Join-Path $package $name), 'fixture')
@@ -80,7 +81,7 @@ public class Fixture {
     }
     function New-Case([string]$name) {
         $script:caseName = $name
-        $env:LOCALAPPDATA = Join-Path $root $name
+        $env:LOCALAPPDATA = Join-Path $script:fixtureRoot $name
         New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
         $script:managed = Join-Path $env:LOCALAPPDATA 'Programs/Cua/dotfiles-driver'
         $env:CUA_PAIR_CALLS = Join-Path $env:LOCALAPPDATA 'calls.log'

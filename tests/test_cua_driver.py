@@ -170,6 +170,31 @@ if ((Get-CuaDriverArch) -ne 'x86_64') { throw 'Native architecture fallback fail
                 self.assertIn("Official", result.stdout)
                 self.assertEqual(self.calls(), [])
 
+    def test_pair_archive_mock_does_not_capture_producer_root_parameter(self):
+        self.env["PAIR_SCRIPT"] = str(Path(__file__).with_name("cua_driver_pair.ps1"))
+        result = self.ps(r'''
+$ErrorActionPreference = 'Stop'
+$script:fixtureRoot = $env:LOCATOR_ROOT
+$script:requested = '0.73.7'
+$script:fixtureVersion = '0.73.7'
+[IO.File]::WriteAllText((Join-Path $script:fixtureRoot '0.73.7.exe'), 'fixture')
+$tokens = $null; $errors = $null
+$ast = [Management.Automation.Language.Parser]::ParseFile($env:PAIR_SCRIPT, [ref]$tokens, [ref]$errors)
+$mock = @($ast.FindAll({ param($node)
+  $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Expand-Archive'
+}, $true))[0]
+. ([scriptblock]::Create($mock.Extent.Text))
+function Expected { param($exe, $arguments, $version) }
+function Simulate-Publisher([string]$root) {
+  Expand-Archive -DestinationPath (Join-Path $root 'stage')
+}
+$managed = Join-Path $script:fixtureRoot 'managed'
+Simulate-Publisher $managed
+$exe = Join-Path $managed 'stage/cua-driver-rs-0.73.7-windows-x86_64/cua-driver.exe'
+if ([IO.File]::ReadAllText($exe) -ne 'fixture') { throw 'Fixture package not created' }
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_version_invocation_checks_exit_status_and_output(self):
         result = self.ps(r'''
 function fake-driver { param($arg)
