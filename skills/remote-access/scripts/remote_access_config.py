@@ -1,5 +1,6 @@
 """讀取單一私人服務配置並在任何遠端操作前驗證；不讀 key 或連線。"""
 import argparse
+import ntpath
 import os
 import re
 import sys
@@ -40,6 +41,40 @@ def strings(value, where):
         raise ConfigError(f"{where} 必須是非空字串的清單")
 
 
+NATIVE_ENV = {"LOCALAPPDATA", "APPDATA", "USERPROFILE", "PROGRAMFILES", "PROGRAMFILES(X86)", "SYSTEMROOT"}
+
+
+def native_stdio_config(value, where="proxy.local_stdio_windows", environ=None):
+    """靜態驗格式；提供 environ 時才展開允許的 Windows 路徑變數，不執行命令。"""
+    mapping(value, {"command", "args"}, where)
+    if set(value) != {"command", "args"}:
+        raise ConfigError(f"{where} 必須明確提供 command 與 args")
+    command, args = value["command"], value["args"]
+    if not isinstance(command, str) or any(c in command for c in '\x00\r\n$"<>|*?'):
+        raise ConfigError(f"{where}.command 必須是 Windows 絕對 exe 路徑")
+    env = {k.upper(): v for k, v in (environ or {}).items()}
+
+    def expand(match):
+        name = match.group(1).upper()
+        if name not in NATIVE_ENV:
+            raise ConfigError(f"{where}.command 有不允許的環境變數")
+        if environ is None:
+            return r"C:\native-root"
+        if not env.get(name):
+            raise ConfigError(f"{where}.command 所需的環境變數未設定：{name}")
+        return env[name]
+
+    expanded = re.sub(r"%([^%]+)%", expand, command)
+    drive, tail = ntpath.splitdrive(expanded)
+    if ("%" in expanded or not drive or not ntpath.isabs(expanded)
+            or ":" in tail or not expanded.lower().endswith(".exe")
+            or any(c in expanded for c in '\x00\r\n$"<>|*?')):
+        raise ConfigError(f"{where}.command 必須是 Windows 絕對 exe 路徑")
+    if not isinstance(args, list) or any(not isinstance(a, str) or "\x00" in a for a in args):
+        raise ConfigError(f"{where}.args 必須是無 NUL 的字串陣列")
+    return {"command": expanded, "args": list(args)}
+
+
 def validate_service(svc, where):
     mapping(svc, FIELDS - {"hosts"}, where)
     mode = svc.get("mode")
@@ -61,9 +96,14 @@ def validate_service(svc, where):
         if not isinstance(env, str) or not ENV_NAME.fullmatch(env):
             raise ConfigError(f"{where}.key.env 必須是變數名稱，不是秘密值")
     if "proxy" in svc:
-        mapping(svc["proxy"], {"local_stdio"}, f"{where}.proxy")
-        if not isinstance(svc["proxy"].get("local_stdio"), str) or not svc["proxy"]["local_stdio"].strip():
+        proxy = svc["proxy"]
+        mapping(proxy, {"local_stdio", "local_stdio_windows"}, f"{where}.proxy")
+        if not proxy:
+            raise ConfigError(f"{where}.proxy 必須至少配置一種 stdio")
+        if "local_stdio" in proxy and (not isinstance(proxy["local_stdio"], str) or not proxy["local_stdio"].strip()):
             raise ConfigError(f"{where}.proxy.local_stdio 必須是路徑")
+        if "local_stdio_windows" in proxy:
+            native_stdio_config(proxy["local_stdio_windows"], f"{where}.proxy.local_stdio_windows")
     if "mcp_local_port" in svc:
         port(svc["mcp_local_port"], f"{where}.mcp_local_port")
     if mode == "herdr":
