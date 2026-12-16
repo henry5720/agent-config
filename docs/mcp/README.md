@@ -76,6 +76,7 @@ chezmoi update → skillshare sync mcp -g --dry-run → 處理 conflict → skil
 
 | server | 看哪 |
 |---|---|
+| windows-mcp | [裝置入口與相容遷移](../skills/device-access.md)：單筆 gateway、host／local 互斥、native launcher 與驗收界線；CUA 保留 CLI，不混成這筆 MCP |
 | chrome-devtools | dotfiles 的[瀏覽器](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/browser.md)：9222 上要先有 Chrome（headless 或使用者的獨立 profile）；版本釘在 `mcp.yaml` |
 | codegraph | dotfiles 的 [codegraph.md](https://github.com/henry5720/dotfiles/blob/main/docs/tools/codegraph.md)：CLI 安裝、索引、worktree 與 git hook 都由 dotfiles 管；跟 Graphify 怎麼分見 [graphify.md 的〈跟 codegraph 差在哪〉](graphify.md#跟-codegraph-差在哪) |
 | discord | [discord.md](discord.md)：建 bot、token 存進 chezmoi、只開訊息工具 |

@@ -122,17 +122,9 @@ def say_mcp(svc, url, key_env, host):
 
 
 def ssh_hosts():
-    """ssh config 的 Host（不含萬用字元）。
-
-    shortcut: 只讀 ~/.ssh/config 本身，不跟 Include；機器清單分檔時再補。
-    """
-    path = Path.home() / ".ssh" / "config"
-    hosts = []
-    for line in path.read_text().splitlines() if path.exists() else []:
-        parts = line.split()
-        if len(parts) >= 2 and parts[0].lower() == "host":
-            hosts += [h for h in parts[1:] if not set(h) & set("*?!")]
-    return hosts
+    """離線列具名 Host 與 Include 候選；不執行 Match exec，連線仍交給 SSH。"""
+    from remote_access_ssh import inventory
+    return inventory()["aliases"]
 
 
 def ssh_hostname(host):

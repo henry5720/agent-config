@@ -40,9 +40,11 @@ echo "$FAKE_WINHOME${p#C:/Users/me}"
 
 class McpYamlTest(unittest.TestCase):
     def test_stdio_server_points_at_existing_script(self):
-        # mcp.yaml 的 windows-mcp 是 remote-access mcp windows-mcp；本機那條跑 services.yaml 的 proxy.local_stdio
+        # 新裝置入口要求明確選機；舊 remote-access 與 WSL adapter 保留，不繞過 gateway。
         text = (ROOT / "mcp.yaml").read_text(encoding="utf-8")
-        self.assertRegex(text, r"windows-mcp:\n    command: remote-access\n    args: \[mcp, windows-mcp\]")
+        self.assertRegex(text, r"windows-mcp:\n    command: device-access\n    args: \[mcp, windows-mcp\]")
+        for entry in ("device-access", "remote-access"):
+            self.assertTrue((ROOT / "skills" / entry / "scripts" / entry).is_file(), entry)
         services = (ROOT / "skills" / "remote-access" / "services.example.yaml").read_text(encoding="utf-8")
         path = re.search(r"local_stdio: (\S+windows-mcp-stdio)", services).group(1)
         self.assertTrue((ROOT / "skills" / path).is_file(), path)
