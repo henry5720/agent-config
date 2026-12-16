@@ -737,7 +737,7 @@ elif action.startswith("cua-"):
     # cua-error（cua-up 或 cua-probe 要回的錯誤，內容是「動作 錯誤」）、cua-reply（tool 回的 {code, out, err, png}）
     import json, re, shutil
     if read("cua-error").split()[:1] == [action]:
-        print("error=" + read("cua-error").split()[1]); sys.exit(1)
+        print("error=" + read("cua-error").split(maxsplit=1)[1]); sys.exit(1)
     if action == "cua-probe":
         print("state=" + ("none" if not has("workspace") else read("daemon") or "dead"))
     elif action == "cua-up":
@@ -1821,9 +1821,10 @@ class CuaTest(ServeFixture):
         scripts = (self.state / "scripts").read_text()
         self.assertNotIn(r"Programs\Cua\cua-driver\bin\cua-driver.exe", scripts)
         runner = (self.state / "cua" / "run.ps1").read_text()
-        self.assertIn("missing-driver", runner)
-        self.assertIn("missing-driver", scripts)
-        self.assertLess(runner.index("$Mode -eq 'serve'"), runner.index("missing-driver"))
+        self.assertIn("driver-error", runner)
+        self.assertIn("driver-error", scripts)
+        self.assertNotIn("current.json", scripts)
+        self.assertLess(runner.index("$Mode -eq 'serve'"), runner.index("driver-error"))
 
     def test_daemon_started_by_someone_else_is_borrowed_and_left_running(self):
         (self.state / "daemon").write_text("foreign")
@@ -1835,7 +1836,8 @@ class CuaTest(ServeFixture):
 
     def test_up_says_why_it_cannot_start_and_leaves_nothing(self):
         for error, words in (("cua-probe noherdr", "找不到 herdr"), ("cua-probe session0", "session 0"),
-                             ("cua-up nocua", "沒裝 Cua"), ("cua-up elevated", "系統管理員")):
+                             ("cua-up nocua", "沒裝 Cua"), ("cua-up elevated", "系統管理員"),
+                             ("cua-up Driver locator: Official junction access denied", "Official junction access denied")):
             with self.subTest(error=error):
                 (self.state / "cua-error").write_text(error)
                 code, out = self.run_cli([*UP, "cua", "box"])

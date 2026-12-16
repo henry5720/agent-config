@@ -42,3 +42,6 @@ jobs:
           "$env:TEST_POWERSHELL $v"
           if (([version]$v).Major -ne ${{ matrix.major }}) { "要 ${{ matrix.major }}.x"; exit 1 }
           uv run --isolated --no-project python -B -m unittest discover -s tests -p test_windows_access.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project python -B -m unittest discover -s tests -p test_cua_driver.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
