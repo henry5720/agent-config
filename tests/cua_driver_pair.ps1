@@ -111,6 +111,42 @@ public class Fixture {
         foreach ($line in $calls) { Write-Host "CALL $script:caseName $line" }
         Write-Host "PASS $script:caseName calls=$($calls.Count) downloads=$script:downloads signatures=$script:signatures"
     }
+    function Get-ReleaseSnapshot([string]$directory) {
+        try { $item = Get-Item -LiteralPath $directory -Force -ErrorAction Stop }
+        catch { throw "Release snapshot cannot read root: $directory ($($_.Exception.Message))" }
+        if (-not $item.PSIsContainer) { throw "Release snapshot root is not a directory: $directory" }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected release reparse point: $directory" }
+        $prefix = $item.FullName.TrimEnd([char[]]'\/') + [IO.Path]::DirectorySeparatorChar
+        $pending = New-Object Collections.Stack
+        $pending.Push($item.FullName)
+        $rows = New-Object 'Collections.Generic.List[object]'
+        while ($pending.Count) {
+            $current = [string]$pending.Pop()
+            foreach ($entry in @(Get-ChildItem -LiteralPath $current -Force -ErrorAction Stop)) {
+                if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected release reparse point: $($entry.FullName)" }
+                if (-not $entry.FullName.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'Release snapshot escaped root' }
+                if ($entry.PSIsContainer) { $pending.Push($entry.FullName); continue }
+                $relative = $entry.FullName.Substring($prefix.Length)
+                $fileHash = (Get-FileHash -LiteralPath $entry.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+                $rows.Add([pscustomobject]@{ Path = $relative; Hash = $fileHash })
+            }
+        }
+        return $rows | Sort-Object -Property Path -CaseSensitive
+    }
+    function Assert-ReleaseSnapshot([object[]]$before, [object[]]$after, [string]$label) {
+        if ($before.Count -ne $after.Count) { throw "Release file set changed ($label): before=$($before.Path -join ',') after=$($after.Path -join ',')" }
+        for ($i = 0; $i -lt $before.Count; $i++) {
+            if ($before[$i].Path -cne $after[$i].Path) { throw "Release file set changed ($label): $($before[$i].Path) != $($after[$i].Path)" }
+            if ($before[$i].Hash -cne $after[$i].Hash) { throw "Release bytes changed ($label): $($before[$i].Path) $($before[$i].Hash) != $($after[$i].Hash)" }
+        }
+        foreach ($file in $after) { Write-Host "PACKAGE $label $($file.Path) SHA256=$($file.Hash)" }
+    }
+    function Expect-SnapshotFailure([scriptblock]$action, [string]$reason) {
+        $caught = ''
+        try { & $action } catch { $caught = $_.Exception.Message }
+        if ($caught -notlike "*$reason*") { throw "Snapshot negative regression missed $reason (got: $caught)" }
+        Write-Host "NEGATIVE $reason rejected"
+    }
     function Assert-No-Staging {
         if (@(Get-ChildItem -LiteralPath $script:managed -Filter '.stage-*').Count) { throw 'Staging leaked' }
         if (@(Get-ChildItem -LiteralPath $script:managed -Filter '.current-*').Count) { throw 'Pointer staging leaked' }
@@ -122,10 +158,11 @@ public class Fixture {
     $pointer = Join-Path $script:managed 'current.json'
     $selected = [IO.File]::ReadAllText($pointer) | ConvertFrom-Json
     if ($selected.version -cne '0.73.7' -or $selected.arch -cne 'x86_64' -or @($selected.PSObject.Properties).Count -ne 2) { throw 'Published pointer contract failed' }
-    $releaseHash = (Get-FileHash -LiteralPath (Release-Exe '0.73.7')).Hash
+    $releaseBefore = @(Get-ReleaseSnapshot (Split-Path (Release-Exe '0.73.7')))
     Publish '0.73.7' '0.73.7'
     Select-Release '0.73.7'
-    if ($script:downloads -ne 1 -or (Get-FileHash -LiteralPath (Release-Exe '0.73.7')).Hash -cne $releaseHash) { throw 'Repeat rewrote or downloaded release' }
+    if ($script:downloads -ne 1) { throw 'Repeat downloaded release' }
+    Assert-ReleaseSnapshot $releaseBefore @(Get-ReleaseSnapshot (Split-Path (Release-Exe '0.73.7'))) 'repeat'
     foreach ($verb in 'serve', 'call') {
         $null = & (Release-Exe '0.73.7') $verb
         if ($LASTEXITCODE -ne 42) { throw "Fixture accepted $verb" }
@@ -140,7 +177,7 @@ public class Fixture {
         $pointer = Join-Path $script:managed 'current.json'
         $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pointer))
         $beforeHash = (Get-FileHash -LiteralPath $pointer).Hash
-        $oldHash = (Get-FileHash -LiteralPath (Release-Exe '0.73.6')).Hash
+        $releaseBefore = @(Get-ReleaseSnapshot (Split-Path (Release-Exe '0.73.6')))
         $caught = ''
         try {
             if ($failure -eq 'bad-hash') { Publish '0.73.7' '0.73.7' ('0' * 64) }
@@ -149,10 +186,10 @@ public class Fixture {
         $reason = if ($failure -eq 'bad-hash') { 'SHA256 mismatch' } else { 'Unexpected Driver version' }
         if ($caught -notlike "*$reason*") { throw "Wrong failure: $caught" }
         if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($pointer)) -cne $before) { throw 'Failed publish changed pointer bytes' }
-        if ((Get-FileHash -LiteralPath (Release-Exe '0.73.6')).Hash -cne $oldHash) { throw 'Failed publish changed old release bytes' }
+        Assert-ReleaseSnapshot $releaseBefore @(Get-ReleaseSnapshot (Split-Path (Release-Exe '0.73.6'))) $failure
         if (Test-Path -LiteralPath (Release-Exe '0.73.7')) { throw 'Invalid new release was published' }
         Select-Release '0.73.6'
-        Write-Host "POINTER $failure before=$beforeHash after=$((Get-FileHash -LiteralPath $pointer).Hash) oldRelease=$oldHash"
+        Write-Host "POINTER $failure before=$beforeHash after=$((Get-FileHash -LiteralPath $pointer).Hash) oldReleaseFiles=$($releaseBefore.Count)"
         Assert-No-Staging
         Assert-Calls
     }
@@ -162,14 +199,53 @@ public class Fixture {
     $pointer = Join-Path $script:managed 'current.json'
     [IO.File]::WriteAllText($pointer, '{invalid pointer')
     $pointerHash = (Get-FileHash -LiteralPath $pointer).Hash
-    $releaseHash = (Get-FileHash -LiteralPath (Release-Exe '0.73.7')).Hash
+    $releaseBefore = @(Get-ReleaseSnapshot (Split-Path (Release-Exe '0.73.7')))
     $official = Join-Path $env:LOCALAPPDATA 'Programs/Cua/cua-driver/bin/cua-driver.exe'
     New-Item -ItemType Directory (Split-Path $official) | Out-Null
     Copy-Item (Join-Path $root '99.1.0.exe') $official
     if ((Resolve-CuaDriver) -ine $official) { throw 'Official executable was not preferred' }
     Expected $official '--version' '99.1.0'
-    if ((Get-FileHash -LiteralPath $pointer).Hash -cne $pointerHash -or (Get-FileHash -LiteralPath (Release-Exe '0.73.7')).Hash -cne $releaseHash) { throw 'Official selection modified managed installation' }
-    Write-Host "POINTER official-priority unchanged=$pointerHash oldRelease=$releaseHash"
+    if ((Get-FileHash -LiteralPath $pointer).Hash -cne $pointerHash) { throw 'Official selection modified managed pointer' }
+    Assert-ReleaseSnapshot $releaseBefore @(Get-ReleaseSnapshot (Split-Path (Release-Exe '0.73.7'))) 'official-priority'
+    Write-Host "POINTER official-priority unchanged=$pointerHash oldReleaseFiles=$($releaseBefore.Count)"
+    Assert-No-Staging
+    Assert-Calls
+
+    New-Case 'snapshot-negative'
+    Publish '0.73.7' '0.73.7'
+    $release = Split-Path (Release-Exe '0.73.7')
+    $baseline = @(Get-ReleaseSnapshot $release)
+    $dll = Join-Path $release 'cua_driver_sdk.dll'
+    $dllBytes = [IO.File]::ReadAllBytes($dll)
+    try {
+        [IO.File]::WriteAllText($dll, 'changed helper bytes')
+        Expect-SnapshotFailure { Assert-ReleaseSnapshot $baseline @(Get-ReleaseSnapshot $release) 'changed-dll' } 'Release bytes changed'
+    } finally { [IO.File]::WriteAllBytes($dll, $dllBytes) }
+    $added = Join-Path $release 'unexpected.dat'
+    try {
+        [IO.File]::WriteAllText($added, 'added non-executable')
+        Expect-SnapshotFailure { Assert-ReleaseSnapshot $baseline @(Get-ReleaseSnapshot $release) 'added-file' } 'Release file set changed'
+    } finally { Remove-Item -LiteralPath $added -Force }
+    $license = Join-Path $release 'LICENSE'
+    $licenseBytes = [IO.File]::ReadAllBytes($license)
+    try {
+        Remove-Item -LiteralPath $license -Force
+        Expect-SnapshotFailure { Assert-ReleaseSnapshot $baseline @(Get-ReleaseSnapshot $release) 'deleted-file' } 'Release file set changed'
+    } finally { [IO.File]::WriteAllBytes($license, $licenseBytes) }
+    Expect-SnapshotFailure { Get-ReleaseSnapshot (Join-Path $env:LOCALAPPDATA 'missing-release') } 'Release snapshot cannot read root'
+    try {
+        function Get-FileHash { throw 'Controlled snapshot read failure' }
+        Expect-SnapshotFailure { Get-ReleaseSnapshot $release } 'Controlled snapshot read failure'
+    } finally { Remove-Item Function:Get-FileHash }
+    $target = Join-Path $env:LOCALAPPDATA 'reparse-target'
+    New-Item -ItemType Directory $target | Out-Null
+    $link = Join-Path $release 'unexpected-link'
+    try {
+        New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+        Expect-SnapshotFailure { Get-ReleaseSnapshot $release } 'Unexpected release reparse point'
+        Expect-SnapshotFailure { Get-ReleaseSnapshot $link } 'Unexpected release reparse point'
+    } finally { [IO.Directory]::Delete($link) }
+    Assert-ReleaseSnapshot $baseline @(Get-ReleaseSnapshot $release) 'negative-restored'
     Assert-No-Staging
     Assert-Calls
 } catch {
