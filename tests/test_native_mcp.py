@@ -30,7 +30,7 @@ class NativeConfigTest(unittest.TestCase):
         patcher = patch.object(gateway.ras, "state_dir", return_value=Path(state.name))
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.svc = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text())["services"]["windows-mcp"]
+        self.svc = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text(encoding="utf-8"))["services"]["windows-mcp"]
         self.native = {"command": r"%LOCALAPPDATA%\mise\shims\windows-mcp.exe",
                        "args": ["serve", "--transport", "stdio"]}
 
@@ -128,7 +128,7 @@ class StdioProtocolTest(unittest.TestCase):
                     "NATIVE_FIXTURE_EXE": str(self.exe), "NATIVE_FIXTURE_SCRIPT": str(self.backend)}
         self.env.pop("WSL_INTEROP", None)
         self.env.pop("WINDOWS_MCP_AUTH_KEY", None)
-        data = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text())
+        data = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text(encoding="utf-8"))
         if os.name == "nt":
             data["services"]["windows-mcp"]["proxy"] = {"local_stdio_windows": {
                 "command": str(self.exe), "args": [str(self.backend), "serve", "--transport", "stdio"]}}
