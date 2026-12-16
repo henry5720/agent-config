@@ -18,7 +18,8 @@ class DeviceProtocolTest(native.StdioProtocolTest):
         shared.parent.mkdir(parents=True)
         self.scripts.rename(shared)
         self.scripts = shared
-        entry = shared.parents[2] / "device-access/scripts/device-access"
+        entry = shared.parents[1] / "device-access/scripts/device-access"
+        self.assertEqual(entry.parents[2] / "remote-access/scripts", shared)
         entry.parent.mkdir(parents=True)
         shutil.copyfile(ENTRY, entry)
         if os.name == "nt":
