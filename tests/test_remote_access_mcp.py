@@ -180,28 +180,75 @@ class McpTest(ServeFixture):
         self.assertEqual((box.is_error, self.text(box)), (False, "box"))
         self.assertEqual(self.text(default), "box")  # 只剩一台能用：不填 host 就是它
 
-    def test_hung_host_does_not_hold_up_calls_to_another(self):
+    def assert_host_independence(self, healthy_delay=0):
         self.fake_up("box")
         self.fake_up("laptop", serve=False)
-        self.env["FAKE_HANG_HOST"] = "laptop"  # 連上後 PowerShell 卡住，probe 等到 REMOTE_ACCESS_PROBE_TIMEOUT（3 秒）
+        gates = Path(self.tmp.name) / "ssh-gates"
+        gates.mkdir()
+        self.env["FAKE_SSH_GATES"] = str(gates)
+
+        async def entered(host):
+            while not (gates / host / "entered").exists():
+                await anyio.sleep(0.01)
 
         async def run(c):
-            # mcp 的 Client 第一次 call_tool 前會先 tools/list（驗 output schema）；先列好，量的只是呼叫本身
-            await c.list_tools()
-            done = {}
-            async def one(h):
-                await c.call_tool("whoami", {"host": h})
-                done[h] = time.monotonic() - start
-            start = time.monotonic()
-            async with anyio.create_task_group() as tg:
-                tg.start_soon(one, "laptop")
-                await anyio.sleep(0.2)
-                tg.start_soon(one, "box")
-            return done
+            # 外層 watchdog 只防無限等候；通過條件是協定狀態，不是幾秒內跑完。
+            with anyio.fail_after(20):
+                await c.list_tools()  # Client 的 schema 預取先做完，再啟用 gate
+                for host in ("laptop", "box"):
+                    (gates / host).mkdir()
+                    (gates / host / "hold").touch()
+                done = {host: anyio.Event() for host in ("laptop", "box")}
+                answers = {}
 
-        done = self.mcp(run)
-        self.assertGreater(done["laptop"], 2.5)
-        self.assertLess(done["box"], 2.0)
+                async def one(host):
+                    answers[host] = await c.call_tool("whoami", {"host": host})
+                    done[host].set()
+
+                async with anyio.create_task_group() as tg:
+                    try:
+                        tg.start_soon(one, "laptop")
+                        await entered("laptop")  # 已卡在真實 Proxy.pick／guarded 之內
+                        tg.start_soon(one, "box")
+                        await entered("box")
+                        # 可控 fixture 延遲：模擬健康 host 的啟動／排程成本超過舊 2s 門檻。
+                        await anyio.sleep(healthy_delay)
+                        (gates / "box" / "hold").unlink()
+                        await done["box"].wait()
+                        self.assertFalse(answers["box"].is_error, self.text(answers["box"]))
+                        self.assertEqual(self.text(answers["box"]), "box")
+                        self.assertFalse(done["laptop"].is_set(), "laptop 尚未釋放，box 就應完成")
+                        self.assertTrue((gates / "laptop" / "hold").exists())
+                        for host in ("laptop", "box"):
+                            self.assertFalse((gates / host / "expired").exists(), f"{host} fixture watchdog 到期")
+                    finally:
+                        # assertion／watchdog 失敗也先解開 fake SSH，才離開 task group。
+                        for host in ("laptop", "box"):
+                            (gates / host / "hold").unlink(missing_ok=True)
+                return answers
+
+        answers = self.mcp(run)
+        self.assertTrue(answers["laptop"].is_error, self.text(answers["laptop"]))
+
+    def test_hung_host_does_not_hold_up_calls_to_another(self):
+        self.assert_host_independence()
+
+    def test_hung_host_does_not_hold_up_a_slow_healthy_host(self):
+        self.assert_host_independence(healthy_delay=2.1)
+
+    def test_hung_host_probe_timeout_is_reported(self):
+        self.fake_up("box")
+        self.fake_up("laptop", serve=False)
+        self.env["FAKE_HANG_HOST"] = "laptop"
+
+        async def run(c):
+            with anyio.fail_after(20):
+                await c.list_tools()
+                return await c.call_tool("whoami", {"host": "laptop"})
+
+        result = self.mcp(run)
+        self.assertTrue(result.is_error)
+        self.assertIn("逾時", self.text(result))
 
     def test_host_whose_server_died_fails_and_proxy_keeps_running(self):
         self.fake_up("box")
