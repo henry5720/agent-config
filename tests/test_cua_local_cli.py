@@ -12,7 +12,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills/remote-access/scripts"
@@ -139,7 +139,8 @@ class OfficialLocalCliTest(unittest.TestCase):
                 self.assertEqual((code, out.buffer.getvalue(), err.buffer.getvalue()), (47, b"\x00\xffofficial\n", b"\x80err\n"))
                 self.assertEqual((self.root / "input.json").read_bytes(), params.encode())
                 self.assertEqual(shot.read_bytes(), b"PNG\x00\xff")
-                self.assertEqual(self.invoke(entry, ["down", "cua", "--local"])[0], 0)
+                code, out, err = self.invoke(entry, ["down", "cua", "--local"])
+                self.assertEqual(code, 0, err.getvalue())
                 self.assertFalse((self.root / "state/state.json").exists())
         calls = [args for args in self.api.commands if args[0] == "stop"]
         self.assertEqual(len(calls), 2)
@@ -192,6 +193,16 @@ class OfficialLocalCliTest(unittest.TestCase):
         with manager.lock():
             with self.assertRaises(Refused):
                 with local.LocalCua(self.api).lock(): pass
+
+    def test_inspector_racing_exit_requires_same_held_handle_signal(self):
+        api = NativeWindows.__new__(NativeWindows)
+        api.pinned = lambda pid: contextlib.nullcontext(123)
+        api.identity = Mock(side_effect=Refused("query raced exit or unknown"))
+        api.wait = Mock(return_value=0)
+        self.assertIsNone(api.inspect(456))
+        api.wait.assert_called_once_with(123, 50)
+        api.wait.return_value = 258
+        with self.assertRaises(Refused): api.inspect(456)
 
     @unittest.skipUnless(os.name == "nt", "Windows原生Job才驗後代回收；不測實際登入桌面")
     def test_windows_finite_job_timeout_kills_owned_wrapper_descendant(self):

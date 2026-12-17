@@ -102,7 +102,16 @@ class NativeWindows:
 
     def inspect(self, pid):
         with self.pinned(pid) as handle:
-            return None if handle is None else self.identity(handle, pid)
+            if handle is None:
+                return None
+            try:
+                return self.identity(handle, pid)
+            except Refused:
+                # 退出可與image/token查詢交錯；只有同一held handle真的signal才算退出。
+                # 有界等OS退出，不重送CLI或把任意查詢錯誤當dead。
+                if self.wait(handle, 50) == 0:
+                    return None
+                raise
 
     def context(self):
         info = self.inspect(os.getpid())
