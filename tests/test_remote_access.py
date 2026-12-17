@@ -647,6 +647,19 @@ if argv[0] == "-G":
     local = host == os.environ.get("FAKE_LOCAL_HOST")
     print("hostname " + (socket.gethostname() + ".tail123.ts.net" if local else os.environ.get("FAKE_HOSTNAME", host + ".tail123.ts.net")))
     sys.exit(0)
+# 測試握手：只在 test 建了 hold 時擋住這台的 SSH；不靠 sleep 猜另一台是否已進入。
+# -G 不擋；ControlMaster check 與 PowerShell 都會經過。watchdog 只避免 fixture 永久等待。
+if os.environ.get("FAKE_SSH_GATES"):
+    import time
+    gate = Path(os.environ["FAKE_SSH_GATES"]) / host
+    if (gate / "hold").exists():
+        (gate / "entered").write_text(str(os.getpid()))
+        deadline = time.monotonic() + 10
+        while (gate / "hold").exists():
+            if time.monotonic() >= deadline:
+                (gate / "expired").touch()
+                sys.exit(124)
+            time.sleep(0.01)
 host = aliases.get(argv[argv.index("powershell") - 1], "") if "powershell" in argv else ""
 host = host or (argv[argv.index("powershell") - 1] if "powershell" in argv else "")
 if host and os.environ.get("FAKE_ONLY_HOST") and host != os.environ["FAKE_ONLY_HOST"]:
