@@ -10,7 +10,9 @@
 
 1. **起**：`remote-access up cua <host>`，重跑安全。使用者在那台 herdr 看得到 workspace `remote-access-cua`。
 
-   完成條件：印出 `起好了` 或 `已經起好`。失敗照訊息做；它不裝 Cua、不動 herdr server。
+   完成條件：印出 `起好了` 或 `已經起好`。readiness 只呼叫 `health_report` 的 `binary_version`、`platform_supported`、`session_active`：代表服務可處理呼叫，不是 Windows 登入 session、GUI 或輸入驗收。失敗只回固定分類，不改呼叫 `list_windows`；它不裝 Cua、不動 herdr server。
+
+   隱式 readiness 的 stdout／stderr 只在 runner 記憶體處理，合計最多 64 KiB、子程序最多 10 秒；超限或逾時會停止這次 owned probe，只留下固定摘要。這不保證 Driver 內部 log 或下方明確 UI 呼叫不落盤；正常 `call` 的原始輸出與截圖行為不變。
 2. **操作**：每次都是「讀 → 點 → 再讀」。index 從 `tree_markdown` 每行開頭的 `[數字]` 取，用那行的 `id=` 或名稱比對；視窗同名時靠 `window_id` 分：
 
    ```bash
