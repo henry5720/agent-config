@@ -67,8 +67,11 @@ class FakeOS:
         self.native = NativeWindows() if os.name == "nt" else None
         current = self.native.inspect(os.getpid()) if self.native else {"sid": "fixture-user", "session": 17}
         self.ctx = {k: current[k] for k in ("sid", "session")}
+        # uv venv的Scripts/python.exe可只是redirector；以目前實際PE啟fake server，
+        # 不讓測試launcher委派PID被誤認為官方serve，也不放寬production身分檢查。
+        self.binary = current["exe"] if self.native else sys.executable
     def context(self): return dict(self.ctx)
-    def locations(self): return Path(sys.executable), self.root / "state"
+    def locations(self): return Path(self.binary), self.root / "state"
     def canonical_exe(self, exe):
         return self.native.inspect(os.getpid())["exe"] if self.native else os.path.normcase(str(exe))
     def command(self, exe, *args):
