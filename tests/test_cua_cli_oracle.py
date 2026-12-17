@@ -22,6 +22,51 @@ ASSET_SIZE = 33202254
 ASSET_SHA = "6c631eabe1504c613d16567a2df245c441a7f37f11ca7818416e5085f9b2d8c3"
 OPT_IN = os.environ.get("CUA_CLI_ORACLE") == "1"
 PREFIX = "cua-cli-oracle-"
+SIGNATURE_STAGES = ("entry", "lookup-enter", "lookup-returned", "verify-enter", "verify-returned",
+                    "signature-valid", "signature-rejected", "signer-enter", "signer-valid", "signer-rejected", "helper-error")
+ACTOR_STAGES = ("entry", "encoding-enter", "encoding-returned", "case-read-enter", "case-read", "process-opened",
+                "records-ready", "process-known", "stop-check-enter", "stop-check-returned", "stop-observed",
+                "pipe-enter", "pipe-created", "ready", "accepted", "request", "loop-budget-expired", "exiting")
+PARENT_STAGES = ("spawn-before", "spawn-after", "deadline", "kill", "exit", "streams-finished",
+                 "ready-seen", "ready-deadline", "startup-failed", "stop-write-before", "stop-write-after")
+
+
+def mark_parent(root, stage):
+    if stage not in PARENT_STAGES:
+        raise ValueError("unknown diagnostic stage")
+    (root / ("parent-" + stage)).write_text(str(621355968000000000 + time.time_ns() // 100), encoding="ascii")
+
+
+def safe_marker(root, name):
+    try:
+        with (root / name).open("rb") as source:
+            value = source.read(33)
+        return value.decode("ascii") if 0 < len(value) <= 32 else ""
+    except (OSError, UnicodeError):
+        return ""
+
+
+def stage_summary(root, stages):
+    def ticks(name):
+        value = safe_marker(root, name)
+        return int(value) if value.isascii() and value.isdigit() and len(value) <= 20 else None
+    origin = ticks("parent-spawn-before")
+    child = {s: ticks("diag-" + s) for s in stages}
+    parent = {s: ticks("parent-" + s) for s in PARENT_STAGES}
+    relative = lambda values: {s: (v - origin) // 10000 for s, v in values.items() if v is not None and origin is not None}
+    version = safe_marker(root, "ps-version")
+    version = version if version and all(c in "0123456789." for c in version) else "unavailable"
+    return {"stages": {s: v is not None for s, v in child.items()}, "stage_ms": relative(child),
+            "parent_ms": relative(parent), "ps_version": version}
+
+
+def runner_summary():
+    result = {}
+    for name in ("ImageOS", "ImageVersion"):
+        value = os.environ.get(name, "")
+        result[name] = value if 0 < len(value) <= 64 and all(c.isascii() and (c.isalnum() or c in "._-") for c in value) else "unavailable"
+    result["os_build"] = sys.getwindowsversion().build if sys.platform == "win32" else None
+    return result
 
 
 class FixtureCapture:
@@ -83,10 +128,14 @@ def scoped_env(root):
     return env
 
 
-def bounded_process(argv, *, env, cwd, timeout=20):
+def bounded_process(argv, *, env, cwd, timeout=20, diag_root=None):
     """單一 owned process；個別 CUA child marker 阻止 finite CLI 再包一層。"""
+    if diag_root is not None:
+        mark_parent(diag_root, "spawn-before")
     process = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False)
+    if diag_root is not None:
+        mark_parent(diag_root, "spawn-after")
     output = [bytearray(), bytearray()]
     overflow = threading.Event()
     read_error = threading.Event()
@@ -119,14 +168,34 @@ def bounded_process(argv, *, env, cwd, timeout=20):
                 break
             if time.monotonic() >= end:
                 failure = "oracle process timeout"
+                if diag_root is not None:
+                    mark_parent(diag_root, "deadline")
                 break
             time.sleep(0.01)
     finally:
-        if process.poll() is None:
-            process.kill()
-        process.wait(timeout=3)
-        for reader in readers:
-            reader.join(timeout=3)
+        waited = False
+        try:
+            if process.poll() is None:
+                if diag_root is not None:
+                    mark_parent(diag_root, "kill")
+                process.kill()
+            process.wait(timeout=3)
+            waited = True
+            if diag_root is not None:
+                mark_parent(diag_root, "exit")
+        finally:
+            for reader in readers:
+                reader.join(timeout=3)
+            eof = not any(r.is_alive() for r in readers)
+            if diag_root is not None:
+                if eof:
+                    mark_parent(diag_root, "streams-finished")
+                print("CUA_ORACLE_SIGNATURE_DIAG " + json.dumps({
+                    **stage_summary(diag_root, SIGNATURE_STAGES), "reason": failure or "returned",
+                    "exit_code": process.returncode, "wait_confirmed": waited, "eof": eof,
+                    "stdout_captured_bytes": len(output[0]), "stderr_captured_bytes": len(output[1]),
+                    "overflow": overflow.is_set(), "read_error": read_error.is_set(),
+                    "prelookup": True, "original_signature_path_acceptance": False}, sort_keys=True))
     if failure or overflow.is_set() or read_error.is_set() or any(r.is_alive() for r in readers):
         raise RuntimeError(failure or "oracle stream cleanup not confirmed")
     return process.returncode, bytes(output[0]), bytes(output[1])
@@ -169,6 +238,24 @@ def prepare_cli(root):
 
 
 class OracleGateTest(unittest.TestCase):
+    def test_diagnostic_timeout_keeps_safe_stages_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("builtins.print") as emit:
+            root = Path(tmp)
+            (root / "diag-entry").write_text(str(621355968000000000 + time.time_ns() // 100), encoding="ascii")
+            (root / "ps-version").write_text("5.1.26100.33822", encoding="ascii")
+            (root / "diag-unknown").write_text("FAKE_PRIVATE_SENTINEL", encoding="ascii")
+            with self.assertRaisesRegex(RuntimeError, "process timeout"):
+                bounded_process([sys.executable, "-c", "import time;time.sleep(5)"],
+                                env=os.environ.copy(), cwd=root, timeout=0.03, diag_root=root)
+            summary = json.loads(emit.call_args.args[0].split("CUA_ORACLE_SIGNATURE_DIAG ")[1])
+            self.assertTrue(summary["wait_confirmed"])
+            self.assertTrue(summary["eof"])
+            self.assertTrue(summary["stages"]["entry"])
+            self.assertIn("deadline", summary["parent_ms"])
+            self.assertIn("kill", summary["parent_ms"])
+            self.assertFalse(summary["original_signature_path_acceptance"])
+            self.assertNotIn("FAKE_PRIVATE_SENTINEL", json.dumps(summary))
+
     def test_fixture_capture_is_bounded_and_classifies_without_original(self):
         process = subprocess.Popen([sys.executable, "-c", "import sys;sys.stderr.buffer.write(b'ParserError FAKE_PRIVATE_SENTINEL'+b'x'*70000)"],
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -212,10 +299,15 @@ class OfficialCliOracleTest(unittest.TestCase):
         if not cls.pwsh:
             raise RuntimeError("oracle requires selected PowerShell")
         cls.env = scoped_env(cls.base)
+        print("CUA_ORACLE_RUNNER_DIAG " + json.dumps(runner_summary(), sort_keys=True))
         cls.exe = prepare_cli(cls.base)
+        signature_diag = cls.base / "signature-diag"
+        signature_diag.mkdir()
+        # 單次定位實驗提前 Get-Command；即使綠也不代替原始 autoload 路徑驗收。
         code, out, err = bounded_process([cls.pwsh, "-NoProfile", "-NonInteractive", "-File",
-                                         str(FIXTURES / "cua_oracle_signature.ps1"), "-Executable", str(cls.exe)],
-                                        env=cls.env, cwd=cls.base, timeout=40)
+                                         str(FIXTURES / "cua_oracle_signature.ps1"), "-Executable", str(cls.exe),
+                                         "-DiagRoot", str(signature_diag)],
+                                        env=cls.env, cwd=cls.base, timeout=40, diag_root=signature_diag)
         if (code, out, err) != (0, b"signature-valid-cua-ai", b""):
             raise RuntimeError("oracle Authenticode/signer rejected; executable not run")
         code, out, err = cls.invoke(["--version"])
@@ -259,12 +351,13 @@ class OfficialCliOracleTest(unittest.TestCase):
         self.endpoint = "\\\\.\\pipe\\" + self.pipe
         path = self.root / "case.json"
         path.write_text(json.dumps(case, ensure_ascii=False), encoding="utf-8")
-        self.server_started_ns = time.time_ns()
+        mark_parent(self.root, "spawn-before")
         self.server = subprocess.Popen([self.pwsh, "-NoProfile", "-NonInteractive", "-File",
                                         str(FIXTURES / "cua_cli_oracle_server.ps1"), "-Pipe", self.pipe,
                                         "-Root", str(self.root), "-CaseFile", str(path)],
                                        env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        mark_parent(self.root, "spawn-after")
         self.capture = FixtureCapture(self.server)
         self.startup_failure = None
         end = time.monotonic() + 10
@@ -276,18 +369,22 @@ class OfficialCliOracleTest(unittest.TestCase):
             elif time.monotonic() >= end:
                 self.startup_failure = "ready-timeout"
             if self.startup_failure:
+                mark_parent(self.root, "ready-deadline" if self.startup_failure == "ready-timeout" else "startup-failed")
                 type(self).startup_blocked = True
                 first = self.startup_failure
                 self.cleanup_server()
                 raise RuntimeError("oracle fixture startup: " + first)
             time.sleep(0.01)
+        mark_parent(self.root, "ready-seen")
         self.pid = int((self.root / "pid").read_text(encoding="utf-8"))
         self.assertEqual(self.pid, self.server.pid)
 
     def cleanup_server(self):
         if self.server is None:
             return
+        mark_parent(self.server_root, "stop-write-before")
         (self.server_root / "stop").write_text("stop", encoding="ascii")
+        mark_parent(self.server_root, "stop-write-after")
         forced = False
         before = self.server.poll()
         pid = self.server.pid
@@ -295,18 +392,18 @@ class OfficialCliOracleTest(unittest.TestCase):
             self.server.wait(timeout=3)
         except subprocess.TimeoutExpired:
             forced = True
+            mark_parent(self.server_root, "kill")
             self.server.kill()
             self.server.wait(timeout=3)
         code = self.server.returncode
+        mark_parent(self.server_root, "exit")
         eof = self.capture.finish()
-        stages = {name: (self.server_root / ("diag-" + name)).exists() for name in
-                  ("entry", "case-read", "process-opened", "records-ready", "process-known", "pipe-enter", "pipe-created", "accepted", "request", "exiting")}
-        stage_ms = {name: (self.server_root.joinpath("diag-" + name).stat().st_mtime_ns - self.server_started_ns) // 1000000
-                    for name, exists in stages.items() if exists}
+        if eof:
+            mark_parent(self.server_root, "streams-finished")
         print("CUA_ORACLE_FIXTURE_DIAG " + json.dumps({
             "reason": self.startup_failure or "ready", "pid": pid, "exit_before_cleanup": before,
             "exit_after_cleanup": code, "pid_file": (self.server_root / "pid").exists(),
-            "ready_file": (self.server_root / "ready").exists(), "stages": stages, "stage_ms": stage_ms,
+            "ready_file": (self.server_root / "ready").exists(), **stage_summary(self.server_root, ACTOR_STAGES),
             "stdout_bytes": self.capture.counts[0], "stderr_bytes": self.capture.counts[1],
             "stderr_classes": self.capture.classification(), "overflow": self.capture.overflow.is_set(),
             "read_error": self.capture.error.is_set(), "eof": eof, "forced": forced}, sort_keys=True))
