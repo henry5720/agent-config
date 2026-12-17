@@ -4,11 +4,62 @@ from ctypes import wintypes as W
 from contextlib import contextmanager
 from pathlib import Path
 import os
+import subprocess
 import uuid
 
 
 class Refused(RuntimeError):
     pass
+
+
+class _JobBasic(C.Structure):
+    _fields_ = [("per_process", C.c_longlong), ("per_job", C.c_longlong), ("flags", W.DWORD),
+                ("min_ws", C.c_size_t), ("max_ws", C.c_size_t), ("active", W.DWORD),
+                ("affinity", C.c_size_t), ("priority", W.DWORD), ("scheduling", W.DWORD)]
+
+
+class _JobLimits(C.Structure):
+    _fields_ = [("basic", _JobBasic), ("io", C.c_ulonglong * 6), ("process_mem", C.c_size_t),
+                ("job_mem", C.c_size_t), ("peak_process", C.c_size_t), ("peak_job", C.c_size_t)]
+
+
+class OwnedLaunch:
+    """啟動交易只持有自己CreateProcess的handle/Job，成功後才解除rollback。"""
+    def __init__(self, process, job, close):
+        self.process = process; self.job = job; self.close = close
+
+    def __del__(self):
+        # 接收者在launch回傳邊界被取消時，也不能漏掉尚未commit的Job。
+        if getattr(self, "job", None) is not None:
+            self.close(self.job)
+            self.job = None
+
+    @property
+    def pid(self): return self.process.pid
+
+    def poll(self): return self.process.poll()
+
+    def commit(self):
+        api = NativeWindows()
+        fn = api.k.SetInformationJobObject
+        fn.argtypes = [W.HANDLE, C.c_int, C.c_void_p, W.DWORD]; fn.restype = W.BOOL
+        limits = _JobLimits()  # 解除KILL_ON_JOB_CLOSE，保留成功的官方daemon。
+        if not fn(self.job, 9, C.byref(limits), C.sizeof(limits)):
+            raise Refused("startup Job 無法提交；仍保持rollback ownership")
+        if not self.close(self.job):
+            raise Refused("startup Job handle 無法關閉")
+        self.job = None
+
+    def rollback(self):
+        if self.job is None:
+            raise Refused("startup 已提交；不以PID-only回收")
+        if not self.close(self.job):
+            raise Refused("startup Job 回收無法確認")
+        self.job = None
+        try:
+            self.process.wait(timeout=3)  # 同一Popen handle，不按PID重開。
+        except subprocess.TimeoutExpired:
+            raise Refused("startup 程序退出無法確認") from None
 
 
 class NativeWindows:
@@ -202,7 +253,8 @@ class NativeWindows:
                 if kind != 0:
                     raise Refused("state 含未支援的 ACE，停止")
                 mask = C.c_uint32.from_address(ace.value + 4).value
-                if mask & (0x500D0000 | 0x116):
+                # FILE_DELETE_CHILD 可從目錄刪除state/PID，即使沒有檔案DELETE權限。
+                if mask & (0x500D0000 | 0x116 | (0x40 if path.is_dir() else 0)):
                     trustee = self.sid(ace.value + 8)
                     if trustee not in (sid, "S-1-5-18", "S-1-5-32-544"):
                         raise Refused("state 可由其他身分寫入，停止")
@@ -234,24 +286,46 @@ class NativeWindows:
     def command(self, exe, *args):
         return [str(exe), *args]
 
+    def recover(self, state):
+        # 僅供缺PID檔且無socket的自有starting紀錄；在可terminate的同一handle重核完整身分。
+        handle = self.open_process(0x101001, False, state["pid"])
+        if not handle:
+            if C.get_last_error() in (87, 1168): return
+            raise Refused("starting 程序無法持有；不按PID-only回收")
+        try:
+            status = self.wait(handle, 0)
+            if status == 0: return
+            if status != 258 or self.identity(handle, state["pid"]) != {k: state[k] for k in ("pid", "created", "exe", "session", "sid")}:
+                raise Refused("starting 程序完整身分錯配；拒絕foreign")
+            if self.pipe_present(state["socket"]):
+                raise Refused("starting socket 已出現；不改成強制回收foreign endpoint")
+            terminate = self.k.TerminateProcess
+            terminate.argtypes = [W.HANDLE, W.UINT]; terminate.restype = W.BOOL
+            if not terminate(handle, 1) or self.wait(handle, 3000) != 0:
+                raise Refused("starting 回收未確認；保留紀錄，不假報停止")
+        finally:
+            self.close(handle)
+
     def launch(self, argv):
-        import subprocess
-        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, shell=False, close_fds=True,
-                                creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, shell=False, close_fds=True,
+                                   creationflags=0x4 | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        job = None
+        try:
+            # suspended root先綁owned Job再resume；inspect/save都可失敗而不漏daemon。
+            job, close = finite_job(process)
+            return OwnedLaunch(process, job, close)
+        except BaseException:
+            if job is not None: close(job)
+            if process.poll() is None: process.kill()
+            process.wait(timeout=3)
+            raise
 
 
 def finite_job(process):
     """在 suspended owned child 執行前綁 Job，確保官方 wrapper 後代有界收回。"""
     api = NativeWindows()
     K = api.k
-    class Basic(C.Structure):
-        _fields_ = [("per_process", C.c_longlong), ("per_job", C.c_longlong), ("flags", W.DWORD),
-                    ("min_ws", C.c_size_t), ("max_ws", C.c_size_t), ("active", W.DWORD),
-                    ("affinity", C.c_size_t), ("priority", W.DWORD), ("scheduling", W.DWORD)]
-    class Limits(C.Structure):
-        _fields_ = [("basic", Basic), ("io", C.c_ulonglong * 6), ("process_mem", C.c_size_t),
-                    ("job_mem", C.c_size_t), ("peak_process", C.c_size_t), ("peak_job", C.c_size_t)]
     class ThreadEntry(C.Structure):
         _fields_ = [(n, W.DWORD) for n in ("size", "usage", "tid", "pid")] + [("base", W.LONG), ("delta", W.LONG), ("flags", W.DWORD)]
     K.CreateJobObjectW.argtypes = [C.c_void_p, W.LPCWSTR]; K.CreateJobObjectW.restype = W.HANDLE
@@ -266,7 +340,7 @@ def finite_job(process):
     if not job:
         raise Refused("CLI Job 建立失敗")
     try:
-        limits = Limits(); limits.basic.flags = 0x2000
+        limits = _JobLimits(); limits.basic.flags = 0x2000
         if not K.SetInformationJobObject(job, 9, C.byref(limits), C.sizeof(limits)) or not K.AssignProcessToJobObject(job, int(process._handle)):
             raise Refused("CLI Job 綁定失敗；不執行")
         snapshot = K.CreateToolhelp32Snapshot(4, 0)

@@ -1,5 +1,7 @@
 """兩個公開入口只接 fake 官方CLI；不啟真Driver、不碰登入桌面。"""
 import contextlib
+import ctypes as C
+import struct
 import importlib.machinery
 import importlib.util
 import io
@@ -32,6 +34,8 @@ socket=args[args.index('--socket')+1]
 nonce=socket.rsplit('-',1)[1]
 alive=root/'state'/ (nonce+'.alive')
 if mode=='serve':
+ if os.environ.get('FAKE_START_MODE')=='missing':
+  time.sleep(30);sys.exit(0)
  p=Path(args[args.index('--pid-file')+1]);p.write_text(str(os.getpid()))
  alive.write_text(str(os.getpid()))
  end=time.monotonic()+30
@@ -61,6 +65,23 @@ class BinaryOutput(io.StringIO):
         pass
 
 
+class FakeLaunch:
+    def __init__(self, process, marker, owned=None):
+        self.process = process; self.marker = marker; self.owned = owned
+    @property
+    def pid(self): return self.process.pid
+    def poll(self): return self.process.poll()
+    def wait(self, **kwargs): return self.process.wait(**kwargs)
+    def commit(self):
+        if self.owned: self.owned.commit()
+    def rollback(self):
+        if self.owned: self.owned.rollback()
+        else:
+            if self.process.poll() is None: self.process.kill()  # held Popen，不按PID重開。
+            self.process.wait(timeout=3)
+        self.marker.unlink(missing_ok=True)
+
+
 class FakeOS:
     def __init__(self, root):
         self.root = root; self.processes = {}; self.overrides = {}; self.commands = []
@@ -87,9 +108,18 @@ class FakeOS:
         if self.native: return self.native.inspect(pid)
         return {"pid": pid, "created": pid * 100, "exe": os.path.normcase(sys.executable), **self.ctx}
     def launch(self, argv):
-        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        owned = self.native.launch(argv) if self.native else None
+        process = owned.process if owned else subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.processes[process.pid] = process
-        return process
+        socket = argv[argv.index("--socket") + 1]
+        return FakeLaunch(process, self.marker(socket), owned)
+    def recover(self, state):
+        if self.native:
+            self.native.recover(state)
+        else:
+            expected = {k: state[k] for k in ("pid", "created", "exe", "sid", "session")}
+            if self.inspect(state["pid"]) != expected: raise Refused("fake foreign recovery")
+            self.processes[state["pid"]].kill(); self.processes[state["pid"]].wait(timeout=3)
     def marker(self, socket): return self.root / "state" / (socket.rsplit("-", 1)[1] + ".alive")
     def pipe_present(self, socket): return self.marker(socket).exists()
     def peer_check(self, socket, pid):
@@ -171,6 +201,26 @@ class OfficialLocalCliTest(unittest.TestCase):
         self.assertNotIn("PRIVATE_TITLE", out.getvalue() + err.getvalue())
         self.assertFalse(any(p.suffix in (".out", ".err") for p in (self.root / "state").iterdir()))
 
+    def test_both_entries_dry_run_none_running_stale_never_mutates_or_launches(self):
+        def snapshot():
+            return {str(p.relative_to(self.root)): (None if p.is_dir() else p.read_bytes(), p.stat().st_mtime_ns)
+                    for p in self.root.rglob("*")}
+        for mode in ("none", "running", "stale"):
+            if mode == "running":
+                self.assertEqual(self.invoke(self.entries[0], ["up", "cua", "--local"])[0], 0)
+            if mode == "stale":
+                state = self.state(); process = self.api.processes[state["pid"]]
+                process.kill(); process.wait(timeout=3)
+                self.api.marker(state["socket"]).unlink()
+            before = snapshot(); commands = list(self.api.commands)
+            for entry in self.entries:
+                for action in ("up", "down"):
+                    with self.subTest(mode=mode, entry=entry.name, action=action):
+                        code, out, err = self.invoke(entry, [action, "cua", "--local", "--dry-run"])
+                        self.assertEqual(code, 0, err.getvalue())
+                        self.assertEqual(snapshot(), before)
+                        self.assertEqual(self.api.commands, commands)
+
     def test_timeout_is_not_retried_and_preserves_daemon_state(self):
         self.assertEqual(self.invoke(self.entries[0], ["up", "cua", "--local"])[0], 0)
         state = self.state()
@@ -188,11 +238,117 @@ class OfficialLocalCliTest(unittest.TestCase):
         self.assertEqual(len(self.api.commands), before)
         self.assertTrue((self.root / "state/state.json").exists())
 
+    def test_directory_delete_child_ace_rejected_without_changing_real_acl(self):
+        api = NativeWindows.__new__(NativeWindows)
+        owner = C.create_string_buffer(16); acl = C.create_string_buffer(8)
+        C.c_ushort.from_buffer(acl, 4).value = 1
+        ace = C.create_string_buffer(struct.pack("<BBHI", 0, 0, 20, 0x40) + bytes(12))
+        def security(path, kind, flags, out_owner, group, out_acl, sacl, out_sd):
+            C.cast(out_owner, C.POINTER(C.c_void_p))[0] = C.addressof(owner)
+            C.cast(out_acl, C.POINTER(C.c_void_p))[0] = C.addressof(acl)
+            return 0
+        def get_ace(acl_pointer, index, out):
+            C.cast(out, C.POINTER(C.c_void_p))[0] = C.addressof(ace)
+            return True
+        api.security = security; api.get_ace = get_ace; api.local_free = Mock()
+        api.sid = lambda pointer: "owner" if getattr(pointer, "value", pointer) == C.addressof(owner) else "foreign"
+        with self.assertRaises(Refused): api.secure(self.root, "owner")
+        api.sid = lambda pointer: "owner"
+        api.secure(self.root, "owner")
+
     def test_lock_rejects_concurrent_operation(self):
         manager = local.LocalCua(self.api)
         with manager.lock():
             with self.assertRaises(Refused):
                 with local.LocalCua(self.api).lock(): pass
+
+    def test_startup_inspect_or_save_failure_reaps_only_this_launch(self):
+        sentinel = subprocess.Popen([self.api.binary, "-c", "import time;time.sleep(30)"])
+        def close_sentinel():
+            if sentinel.poll() is None: sentinel.kill()
+            sentinel.wait(timeout=3)
+        self.addCleanup(close_sentinel)
+        for entry in self.entries:
+            for fault in ("inspect", "save", "save_after_replace"):
+                with self.subTest(entry=entry.name, fault=fault):
+                    before = set(self.api.processes)
+                    inspect = self.api.inspect
+                    def fail_inspect(pid):
+                        if pid not in before: raise Refused("fixture inspect failure")
+                        return inspect(pid)
+                    save = local.LocalCua.save
+                    def fail_save(manager, state):
+                        if fault == "save_after_replace": save(manager, state)
+                        raise OSError("fixture save failure")
+                    seam = patch.object(self.api, "inspect", side_effect=fail_inspect) if fault == "inspect" else \
+                        patch.object(local.LocalCua, "save", fail_save)
+                    with seam:
+                        code, out, err = self.invoke(entry, ["up", "cua", "--local"])
+                    self.assertNotEqual(code, 0)
+                    self.assertTrue(all(p.poll() is not None for pid, p in self.api.processes.items() if pid not in before))
+                    self.assertFalse((self.root / "state/state.json").exists())
+                    self.assertIsNone(sentinel.poll())
+                    self.assertEqual(self.invoke(entry, ["down", "cua", "--local"])[0], 0)
+
+    def test_startup_missing_pid_timeout_and_cancel_roll_back(self):
+        for entry in self.entries:
+            for fault in ("timeout", "cancel"):
+                with self.subTest(entry=entry.name, fault=fault):
+                    before = set(self.api.processes)
+                    sleep = time.sleep; cancelled = False
+                    def cancel_once(seconds):
+                        nonlocal cancelled
+                        if not cancelled:
+                            cancelled = True; raise KeyboardInterrupt
+                        sleep(seconds)
+                    delay = patch.object(local.time, "sleep", side_effect=cancel_once) if fault == "cancel" else contextlib.nullcontext()
+                    with patch.dict(os.environ, {"FAKE_START_MODE": "missing"}), \
+                            patch.object(local, "STARTUP_TIMEOUT", 0.1, create=True), delay:
+                        code, out, err = self.invoke(entry, ["up", "cua", "--local"])
+                    self.assertEqual(code, 130 if fault == "cancel" else 1)
+                    self.assertTrue(all(p.poll() is not None for pid, p in self.api.processes.items() if pid not in before))
+                    self.assertFalse((self.root / "state/state.json").exists())
+                    self.assertEqual(self.invoke(entry, ["down", "cua", "--local"])[0], 0)
+
+    def test_both_entries_recover_legacy_starting_record_without_pid_file(self):
+        for entry in self.entries:
+            with self.subTest(entry=entry.name):
+                manager = local.LocalCua(self.api); nonce = "b" * 32
+                socket = "\\\\.\\pipe\\agent-config-cua-" + nonce
+                pidfile = manager.root / (nonce + ".pid")
+                with manager.lock(), patch.dict(os.environ, {"FAKE_START_MODE": "missing"}):
+                    owned = self.api.launch(manager.argv("serve", "--socket", socket, "--pid-file", str(pidfile)))
+                    state = {"schema": 1, **self.api.inspect(owned.pid), "nonce": nonce, "socket": socket, "pidfile": pidfile.name}
+                    manager.save(state); owned.commit()  # 模擬舊版已留下的完整starting紀錄。
+                self.assertFalse(pidfile.exists())
+                before = len(self.api.commands)
+                pidfile.mkdir()  # 已知錯類型，不是可恢復的missing PID。
+                self.assertNotEqual(self.invoke(entry, ["down", "cua", "--local"])[0], 0)
+                self.assertIsNone(owned.poll()); pidfile.rmdir()
+                self.api.overrides[owned.pid] = {k: state[k] for k in ("pid", "created", "exe", "session", "sid")}
+                self.api.overrides[owned.pid]["created"] += 1
+                self.assertNotEqual(self.invoke(entry, ["down", "cua", "--local"])[0], 0)
+                self.assertTrue(manager.path.exists()); self.assertIsNone(owned.poll())
+                self.api.overrides.clear()
+                with patch.object(self.api, "recover", side_effect=Refused("fixture recovery unknown")):
+                    self.assertNotEqual(self.invoke(entry, ["down", "cua", "--local"])[0], 0)
+                self.assertTrue(manager.path.exists()); self.assertIsNone(owned.poll())
+                code, out, err = self.invoke(entry, ["down", "cua", "--local"])
+                self.assertEqual(code, 0, err.getvalue())
+                self.assertIsNotNone(owned.poll()); self.assertEqual(len(self.api.commands), before)
+                self.assertFalse(manager.path.exists())
+
+    def test_recovery_rechecks_full_identity_on_terminate_handle(self):
+        api = NativeWindows.__new__(NativeWindows)
+        state = {"pid": 456, "created": 1, "exe": "fixture", "session": 17, "sid": "owner"}
+        api.open_process = Mock(return_value=123); api.wait = Mock(return_value=258)
+        api.identity = Mock(return_value={**state, "created": 2}); api.close = Mock()
+        api.k = SimpleNamespace(TerminateProcess=Mock())
+        with self.assertRaises(Refused): api.recover(state)
+        api.identity.assert_called_once_with(123, 456)
+        api.open_process.assert_called_once_with(0x101001, False, 456)
+        api.k.TerminateProcess.assert_not_called()
+        api.close.assert_called_once_with(123)
 
     def test_inspector_racing_exit_requires_same_held_handle_signal(self):
         api = NativeWindows.__new__(NativeWindows)

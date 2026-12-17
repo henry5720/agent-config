@@ -15,6 +15,8 @@ from remote_access_target import explicit_target
 from remote_access_cua_windows import NativeWindows, Refused
 from remote_access_cua_process import run_cli
 
+STARTUP_TIMEOUT = 10
+
 
 def health_code(result):
     if result.status != "exited":
@@ -66,9 +68,10 @@ class LocalCua:
         self.exe, self.root = self.api.locations()
         self.exe = Path(self.exe); self.root = Path(self.root)
         self.canonical = self.api.canonical_exe(self.exe)
-        self.root.mkdir(parents=True, exist_ok=True)
-        self.api.secure(self.root.parent, self.context["sid"])
-        self.api.secure(self.root, self.context["sid"])
+        if self.root.parent.exists():
+            self.api.secure(self.root.parent, self.context["sid"])
+        if self.root.exists():
+            self.api.secure(self.root, self.context["sid"])
         self.path = self.root / "state.json"
 
     def argv(self, *args):
@@ -76,6 +79,9 @@ class LocalCua:
 
     @contextmanager
     def lock(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.api.secure(self.root.parent, self.context["sid"])
+        self.api.secure(self.root, self.context["sid"])
         path = self.root / "owner.lock"
         if path.exists():
             self.api.secure(path, self.context["sid"])
@@ -130,7 +136,7 @@ class LocalCua:
         except (ValueError, TypeError, KeyError):
             raise Refused("本機 CUA state 身分／session／格式不符；不呼叫或清除") from None
 
-    def check(self, state, peer=True):
+    def check(self, state, peer=True, allow_missing_pid=False):
         if self.api.context() != self.context:
             raise Refused("登入身分或 session 已改變")
         actual = self.api.inspect(state["pid"])
@@ -140,10 +146,12 @@ class LocalCua:
             raise Refused("程序已知錯配／foreign；不呼叫或停止")
         pidfile = self.root / state["pidfile"]
         if not pidfile.is_file():
-            raise Refused("自有 PID 檔缺失")
-        self.api.secure(pidfile, self.context["sid"])
-        if pidfile.stat().st_size > 32 or pidfile.read_text(encoding="utf-8-sig").strip() != str(state["pid"]):
-            raise Refused("PID 檔不符；不呼叫或停止")
+            if not allow_missing_pid or pidfile.exists() or pidfile.is_symlink():
+                raise Refused("自有 PID 檔缺失或類型不符")
+        else:
+            self.api.secure(pidfile, self.context["sid"])
+            if pidfile.stat().st_size > 32 or pidfile.read_text(encoding="utf-8-sig").strip() != str(state["pid"]):
+                raise Refused("PID 檔不符；不呼叫或停止")
         if peer:
             self.api.peer_check(state["socket"], state["pid"])
         return True
@@ -163,10 +171,22 @@ class LocalCua:
                                   payload=b'{"include":["binary_version","platform_supported","session_active"]}',
                                   timeout=10, capture=True))
 
+    def preview(self, action):
+        # 不建root/lock、不清stale、不啟health CLI；此快照不是操作前的lock承諾。
+        state = self.load()
+        alive = bool(state and self.check(state, peer=False, allow_missing_pid=action == "down"))
+        if state and not alive and self.api.pipe_present(state["socket"]):
+            raise Refused("stale socket 仍存在；拒絕 foreign")
+        print(json.dumps({"dry_run": True, "action": action,
+                          "state": "running" if alive else "stale" if state else "absent"}))
+        return 0
+
     def dispatch(self, action, args):
+        if getattr(args, "dry_run", False):
+            return self.preview(action)
         with self.lock():
             state = self.load()
-            if state and not self.check(state, peer=False):
+            if state and not self.check(state, peer=False, allow_missing_pid=action == "down"):
                 if self.api.pipe_present(state["socket"]):
                     raise Refused("已退出程序的 socket 仍存在；拒絕 foreign，不換 endpoint")
                 self.clear(state); state = None
@@ -178,9 +198,6 @@ class LocalCua:
                 socket = "\\\\.\\pipe\\agent-config-cua-" + nonce
                 if self.api.pipe_present(socket):
                     raise Refused("新 socket 已存在，拒絕 foreign")
-                if args.dry_run:
-                    print("原生 Windows／目前登入 session 已核對；將用官方 serve 與唯一自有 socket")
-                    return 0
                 pidfile = self.root / (nonce + ".pid")
                 process = self.api.launch(self.argv("serve", "--socket", socket, "--pid-file", str(pidfile)))
                 try:
@@ -189,17 +206,29 @@ class LocalCua:
                         raise Refused("新 serve 程序身分無法確認；不以名稱掃殺")
                     state = {"schema": 1, **identity, "nonce": nonce, "socket": socket, "pidfile": pidfile.name}
                     self.save(state)
-                    end = time.monotonic() + 10
+                    end = time.monotonic() + STARTUP_TIMEOUT
                     while not pidfile.exists() or not self.api.pipe_present(socket):
                         if process.poll() is not None or time.monotonic() >= end:
-                            raise Refused("serve 未在期限內 ready；保留自有紀錄，沒有重試或盲殺")
+                            raise Refused("serve 未在期限內 ready；回復本次owned launch，不重試")
                         time.sleep(0.05)
                     code = self.health(state)
-                    print(json.dumps({"state": "running", "health": code})); return 0 if code == "ok" else 1
-                finally:
-                    # daemon持續存活，不綁 finite Job；Popen handle僅供本次記錄核對。
-                    if process.poll() is not None:
-                        process.wait()
+                    if code == "cancelled":
+                        raise KeyboardInterrupt
+                    if code != "ok":
+                        raise Refused("startup health: " + code)
+                    process.commit()
+                except BaseException:
+                    # 即使inspect/save失敗，也只收本次持有的Job/process，不以PID掃殺。
+                    process.rollback()
+                    if self.path.exists():
+                        if state is None or self.load() != state:
+                            raise Refused("rollback後state錯配；不刪foreign紀錄")
+                        self.path.unlink()
+                    if pidfile.exists():
+                        self.api.secure(pidfile, self.context["sid"])
+                        pidfile.unlink()
+                    raise
+                print(json.dumps({"state": "running", "health": code})); return 0
             if action == "ps":
                 code = self.health(state) if state else "stopped"
                 print(json.dumps({"state": "running" if state else "stopped", "health": code}))
@@ -208,11 +237,13 @@ class LocalCua:
                 if action == "down":
                     print("CUA local stopped"); return 0
                 raise Refused("CUA local 尚未 up；不自起服務或使用其他 endpoint")
-            if not self.check(state):
+            if action == "down" and not (self.root / state["pidfile"]).exists() and not self.api.pipe_present(state["socket"]):
+                self.api.recover(state)
+                self.clear(state)
+                print("CUA local starting process recovered"); return 0
+            if not self.check(state, allow_missing_pid=action == "down"):
                 raise Refused("自有程序已退出")
             if action == "down":
-                if args.dry_run:
-                    print("將用官方 stop --expected-pid 停止本紀錄程序"); return 0
                 result = run_cli(self.argv("stop", "--socket", state["socket"], "--expected-pid", str(state["pid"])))
                 if result.status != "exited":
                     raise Refused("stop 逾時／取消；結果未知，不重試、不強殺 daemon")
@@ -268,7 +299,7 @@ def main(argv, prog):
             code -= 0x100000000  # sys.exit 接受 signed long；保留 Windows 原始 DWORD bits。
         sys.exit(code)
     except KeyboardInterrupt:
-        print("CUA 操作取消；保留已建立的自有紀錄，不重試或盲殺", file=sys.stderr)
+        print("CUA 操作取消；startup只回復當次持有程序，其他unknown不重試或盲殺", file=sys.stderr)
         sys.exit(130)
     except (Refused, OSError) as error:
         print(str(error), file=sys.stderr)
