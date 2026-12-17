@@ -141,21 +141,12 @@ class VerifiedPeerFixtureTest(unittest.TestCase):
         self.assertEqual(self.requests(root), 0)
 
     def test_fixture_server_survives_launcher_exit_and_owned_cleanup(self):
-        root = self.root / "launched"
-        root.mkdir()
-        result = subprocess.run(self.command("launch-fixture", "-Pipe", self.pipe, "-Root", root),
-                                capture_output=True, timeout=25)
-        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
-        self.assertEqual(result.stderr, b"")
-        self.assertEqual(result.stdout.decode().strip(), "fixture-launcher-finished")
-        self.wait_file(root / "ready")
-        identity = self.identity(root)
-        self.orphans.append((identity, root))
-        self.assertEqual(self.client(identity), "wire-only-not-ready")
-        self.assertEqual(self.requests(root), 1)
-        self.assertEqual(self.stop_fixture(identity, root), "fixture-owned-exited")
+        self._launch_after_process_exit()
 
     def test_launcher_process_exit_and_stream_eof_diagnostic(self):
+        self._launch_after_process_exit()
+
+    def _launch_after_process_exit(self):
         root = self.root / "diagnostic-launch"
         root.mkdir()
         begin, wall_begin = time.monotonic(), time.time_ns()
@@ -189,7 +180,7 @@ class VerifiedPeerFixtureTest(unittest.TestCase):
                    for name, stream in (("stdout", launcher.stdout), ("stderr", launcher.stderr))]
         for reader in readers:
             reader.start()
-        diag = {"client_stage": "not-run", "owned_stop": "not-run"}
+        diag = {"case": self._testMethodName, "client_stage": "not-run", "owned_stop": "not-run"}
         identity = None
         try:
             code = launcher.wait(timeout=25)
