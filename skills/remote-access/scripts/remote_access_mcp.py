@@ -40,6 +40,7 @@ from pathlib import Path
 import remote_access_service as ras
 from remote_access_auth_env import auth_env_path, load_key
 from remote_access_config import ConfigError, native_stdio_config
+from remote_access_target import UNSET, explicit_target
 
 REQUIREMENTS_FILE = Path(__file__).resolve().with_name("requirements-mcp.txt")
 REQUIREMENTS = REQUIREMENTS_FILE.read_text(encoding="utf-8").splitlines()
@@ -48,7 +49,6 @@ LIST_HOSTS = "list_hosts"
 # mcp 預設一個 SSE event 最多 1 MiB，windows-mcp 的 Screenshot 會超過（henry-laptop 實測）；留上限防上游亂回。
 # 本機 stdio 那條逐行讀，沒有這種上限
 MAX_SSE_EVENT = 64 * 1024 * 1024
-UNSET = object()
 HOST_PROP = {"type": "string", "description": "SSH config 的 Host alias（包含名為 local 的 alias）；與 local:true 互斥。舊 remote-access 只有一台可用時可省略"}
 LOCAL_PROP = {"type": "boolean", "const": True, "description": "操作執行入口所在裝置，與 host 互斥；不是 Windows session，不傳給上游。先確認此服務的本機連線已配置"}
 
@@ -243,11 +243,11 @@ class Proxy:
         return avail, down
 
     def pick(self, host, local=UNSET):
-        if self.strict and host is None and local is UNSET:
-            raise ToolError("請指定 host（SSH alias）或 local:true；不會自動選擇裝置")
-        if local is not UNSET:
-            if local is not True or host is not None:
-                raise ToolError("請只選 host 或 local:true，兩者互斥")
+        try:
+            selection = explicit_target(host, local, required=self.strict)
+        except ValueError as error:
+            raise ToolError(str(error)) from None
+        if selection == "local":
             return self.local_target()
         avail, down = self.guarded(self.discover, host)
         if host:

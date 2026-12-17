@@ -23,6 +23,7 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 服務命令只讀控制端的一份私人 `services.yaml`，不與 example 合併。預設在 `$XDG_CONFIG_HOME/remote-access/services.yaml`（未設定時 `~/.config/remote-access/services.yaml`）；`REMOTE_ACCESS_SERVICES` 可整份指定另一個檔案。這裡的 `services.yaml` 均指私人配置，不是 skill 內的檔案。
 
 - 第一次使用或修改 Host／服務設定：讀 [services.example.yaml](services.example.yaml)，由 dotfiles 部署實際配置，或自行建立私人檔案。example 用假 Host，永遠不自動載入。
+- CUA 的 `--local` 與 SSH host 互斥，僅讀同一份配置的 `cua.local_windows` base 許可；與 MCP proxy 分開，不建 registry。原生 Windows 的官方 CLI 流程、操作前檢查與重新連線限制看 `device-access` 的 CUA 分支；舊 `mode: herdr` 遠端配置不用改。
 - `mode` 使用 `tailscale-serve`、`ssh-forward` 或 `herdr`。舊 `serve`／`forward` 必須明確遷移（含 `hosts` 覆寫），validator 會停止並提示新名稱，不自動改寫；這次只改名字，不改連線或啟動方式。
 - dotfiles 固定部署到 `~/.config/remote-access/services.yaml`。控制端若另設 `XDG_CONFIG_HOME`，需明確把 `REMOTE_ACCESS_SERVICES` 設為該部署檔案的絕對路徑（包含啟動 MCP 的環境），或自行部署到 XDG 目錄；CLI 不跨目錄猜另一份配置。
 - 起服務前先執行 `remote-access config check`，只驗格式與必要欄位，不讀 key、不連遠端。驗 example 用 `remote-access config check --file <範例路徑>`；驗證成功不表示遠端工具已安裝或已就緒。

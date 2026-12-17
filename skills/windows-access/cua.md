@@ -2,6 +2,8 @@
 
 [Cua Driver](https://github.com/trycua/cua) 沒有接成 MCP，用 `remote-access` CLI 起、呼叫、收。它經那台 herdr 的 pane 跑，因為一般權限的常駐程式會拒絕 ssh 來的呼叫（[trycua/cua#4957](https://github.com/trycua/cua/issues/4957)）。
 
+原生 Windows 本機分支讀 [device-access](../device-access/SKILL.md#cua)：兩入口直接呼叫官方 CLI，先核非提權 active 登入者與自有紀錄；官方會重新連線，不承諾同 handle。config check／離線名錄不是ready或GUI驗收。以下仍是未變更的 SSH／Herdr 路徑。
+
 ## 安裝
 
 需要安裝時先取得使用者同意，使用 [官方 Cua Driver installer](https://cua.ai/driver/install.ps1)，不是包含其他元件的一般 Cua installer。配合 remote-access 按需起收，指定 `-NoAutoStart -NoConnect -NoTest -NoPathUpdate`：不建立登入自動啟動 task、不改 agent MCP、不跑 installer 的操作測試，也不改 PATH；adapter 使用官方固定路徑。使用 `-RequireSignature` 驗證官方發行檔，失敗就停止，不關閉驗證重試。
