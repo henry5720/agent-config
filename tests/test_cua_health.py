@@ -22,7 +22,9 @@ if mode == "stdin-diagnostic":
     Path("fixed-stdin.hex").write_text(raw_input.hex(), encoding="ascii")
     print("{}")
     sys.exit(0)
-assert json.loads(raw_input.decode("utf-8")) == {"include": ["binary_version", "platform_supported", "session_active"]}
+# 固定官方 cli.rs:6295-6307：先 trim，再只移除單一開頭 UTF-8 BOM。
+parsed_input = raw_input.decode("utf-8").strip().removeprefix("\ufeff")
+assert json.loads(parsed_input) == {"include": ["binary_version", "platform_supported", "session_active"]}
 sentinel = os.environ["CUA_HEALTH_SENTINEL"]
 if mode in ("flood", "stderr-flood", "timeout"):
     if mode == "timeout":
@@ -73,6 +75,28 @@ if mode == "exit": sys.exit(47)
 
 def ps_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
+
+
+class FixedInputParserTest(unittest.TestCase):
+    def test_fake_accepts_single_bom_like_fixed_official_cli(self):
+        payload = b'{"include":["binary_version","platform_supported","session_active"]}'
+        for prefix, accepted in ((b"", True), (b"\xef\xbb\xbf", True),
+                                 (b" \r\n\xef\xbb\xbf", True), (b"\xef\xbb\xbf" * 2, False)):
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as tmp:
+                fixture = Path(tmp) / "call"
+                fixture.write_text(FAKE, encoding="utf-8")
+                result = subprocess.run([sys.executable, str(fixture), "health_report"], cwd=tmp,
+                                        input=prefix + payload,
+                                        env={**os.environ, "CUA_HEALTH_TEST": "official",
+                                             "CUA_HEALTH_SENTINEL": SENTINEL, "CUA_HEALTH_CHECK_INDEX": "0",
+                                             "PYTHONIOENCODING": "utf-8"},
+                                        capture_output=True, timeout=10)
+                if accepted:
+                    self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+                    self.assertEqual(json.loads(result.stdout)["build"]["version"], "0.73.7")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, b"")
 
 
 @unittest.skipUnless(PWSH, "沒有 PowerShell；CI 的 TEST_POWERSHELL 必須實跑")
