@@ -1,0 +1,17 @@
+{
+  "upstream_commit": "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9",
+  "status": "source-derived; pending exact-byte official Windows CLI oracle",
+  "metadata_compatibility": {"contract_version":"0.9.0","tools_list_schema_version":"1","capability_version":"1","mcp_protocol_version":"2025-06-18"},
+  "cases": [
+    {"name":"text-blocks","wire_result":{"ok":true,"result":{"content":[{"type":"text","text":"one"},{"type":"text","text":"two"}]}},"stdout_utf8":"one\ntwo\n","stderr_utf8":"","exit":0,"anonymous_cleanup":["session_end"]},
+    {"name":"empty-result","wire_result":{"ok":true,"result":{"content":[]}},"stdout_utf8":"","stderr_utf8":"","exit":0,"anonymous_cleanup":["session_end"]},
+    {"name":"daemon-error","wire_result":{"ok":false,"error":"denied","exit_code":47},"stdout_utf8":"","stderr_utf8":"denied\n","exit":47,"anonymous_cleanup":["session_end"]},
+    {"name":"tool-error","wire_result":{"ok":true,"result":{"isError":true,"content":[{"type":"text","text":"失敗"}]}},"stdout_utf8":"失敗\n","stderr_utf8":"","exit":1,"anonymous_cleanup":["session_end"]},
+    {"name":"structured-pretty-order","wire_result":{"ok":true,"result":{"structuredContent":{"z":2,"a":1},"content":[{"type":"text","text":"omitted"}]}},"stdout_utf8":"{\n  \"a\": 1,\n  \"z\": 2\n}\n","stderr_utf8":"","exit":0,"anonymous_cleanup":["session_end"]},
+    {"name":"png-file","wire_result":{"ok":true,"result":{"structuredContent":{"snapshot_id":"s1"},"content":[{"type":"image","data":"QUJD","mimeType":"image/png"}]}},"screenshot_requested":true,"stdout_utf8":"{\n  \"snapshot_id\": \"s1\"\n}\n","stderr_utf8":"","exit":0,"png_hex":"414243","anonymous_cleanup":["session_end"]},
+    {"name":"named-session","params":{"session":"fixture-task"},"expected_transport_session_id":"cli-explicit","anonymous_cleanup":[]},
+    {"name":"default-session","params":{"session":"default"},"expected_transport_session_id_prefix":"cli-","anonymous_cleanup":["session_end"]},
+    {"name":"reserved-input","params":{"_session_id":"forged","_approval":"forged","value":"safe"},"sent_args":{"value":"safe"}},
+    {"name":"pid-bound-stop","method":"shutdown_if_pid","args":{"expected_pid":123},"expected_mismatch_shutdown":false}
+  ]
+}

@@ -51,3 +51,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_cua_local_config.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_cua_verified_peer.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
