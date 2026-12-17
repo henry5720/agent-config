@@ -745,6 +745,12 @@ elif action.startswith("cua-"):
         print("daemon=" + {"mine": "running", "foreign": "foreign"}.get(read("daemon"), "started"))
         if not has("daemon"):
             (st / "daemon").write_text("mine")
+    elif action == "cua-health":
+        typed = re.search(r'pane run \$CallPane "\$Run (.*?)"', script).group(1)
+        with open(st / "typed", "a") as f:
+            f.write(typed + "\n")
+        reply = json.loads(read("cua-reply") or "{}")
+        print("health=" + (read("cua-health-result") or ("exit" if reply.get("code", 0) else "ok")))
     elif action == "cua-call":
         typed = re.search(r'pane run \$CallPane "\$Run (.*?)"', script).group(1)
         with open(st / "typed", "a") as f:
@@ -1844,11 +1850,31 @@ class CuaTest(ServeFixture):
                 self.assertFalse(self.has("cua"))
                 self.assertEqual(self.recorded(), "")
 
+    def test_up_never_collects_windows_or_echoes_driver_errors(self):
+        sentinel = "PRIVATE_WINDOW_TITLE_195"
+        self.reply(code=1, out=sentinel, err=sentinel)
+        code, out = self.run_cli([*UP, "cua", "box"])
+        self.assertEqual(code, 1, out)
+        self.assertNotIn(sentinel, out)
+        self.assertNotIn("list_windows", self.read("typed"))
+        self.assertFalse(self.has("workspace"))
+
+    def test_health_summary_unknown_or_failure_is_not_ready(self):
+        for value in ("PRIVATE_TITLE_195", "checks", "timeout", "limit", "stderr", "invalid"):
+            with self.subTest(value=value):
+                (self.state / "cua-health-result").write_text(value)
+                code, out = self.run_cli([*UP, "cua", "box"])
+                self.assertEqual(code, 1, out)
+                self.assertNotIn("PRIVATE_TITLE_195", out)
+                self.assertFalse(self.has("workspace"))
+                self.assertEqual(self.recorded(), "")
+
     def test_up_fails_when_the_daemon_rejects_calls(self):
         self.reply(code=1, out="connection rejected")
         code, out = self.run_cli([*UP, "cua", "box"])
         self.assertEqual(code, 1, out)
-        self.assertIn("connection rejected", out)
+        self.assertIn("health", out)
+        self.assertNotIn("connection rejected", out)
         self.assertFalse(self.has("workspace"))
 
     def test_call_keeps_text_intact_and_out_of_command_lines(self):
@@ -1894,7 +1920,7 @@ class CuaTest(ServeFixture):
         self.up()
         self.call("t" * 64, "{}", "--screenshot", str(Path(self.tmp.name) / "s.png"))
         self.run_cli([*DOWN, "cua", "box"])
-        for action in ("probe", "up", "call", "down"):
+        for action in ("probe", "up", "health", "call", "down"):
             self.assertIn(f"# remote-access:cua-{action}\n", self.read("scripts"))
         lengths = [len(l.split(" box ", 1)[1]) for l in self.read("calls").splitlines() if " powershell " in l]
         self.assertLess(max(lengths), 7900)

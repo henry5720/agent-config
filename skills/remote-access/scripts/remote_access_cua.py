@@ -35,6 +35,11 @@ TOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 # 加上 sftp 20 秒、ssh 多等的 30 秒仍在 Claude Code 的 Bash 預設 120 秒內，逾時的訊息才送得到
 CALL_TIMEOUT = 60
 
+# 固定官方 0.73.7 health_report schema=1；ASCII probe 嵌入桌面 runner。
+# 只把固定分類寫入 .health，Driver 的 stdout/stderr 不落 request 檔案。
+HEALTH_SCRIPT = Path(__file__).with_name("remote_access_cua_probe.ps1").read_text(encoding="ascii")
+HEALTH_CODES = frozenset(("ok", "timeout", "limit", "exit", "stderr", "invalid", "checks", "cleanup", "session0", "elevated", "missing"))
+
 # 在 pane 裡（一般權限、桌面 session）跑的腳本，只能有 ASCII。
 # 官方 bin 使用 junction；driver 的存在檢查也放這裡，避免 elevated SSH 誤判為缺檔。
 # 用 Start-Process 直接把檔案接到 stdin／stdout：內容不經 PowerShell 的編碼轉換
@@ -46,6 +51,21 @@ if ($Mode -eq 'serve') {
   if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Set-Content elevated 1; 'elevated: refuse to run Cua'; exit 1 }
   if (-not (Test-Path -LiteralPath $cua)) { Set-Content missing-driver 1; 'missing driver'; exit 1 }
   & $cua serve
+  exit
+}
+""" + HEALTH_SCRIPT + r"""
+if ($Mode -eq 'health') {
+  try { Move-Item "$Id.in" "$Id.run" -ErrorAction Stop } catch { exit 1 }
+  $result = 'invalid'
+  try {
+    $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { $result = 'session0' }
+    elseif ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $result = 'elevated' }
+    elseif (-not (Test-Path -LiteralPath $cua -PathType Leaf -ErrorAction Stop)) { $result = 'missing' }
+    else { $result = Invoke-CuaHealth -Executable $cua }
+    [IO.File]::WriteAllText("$PSScriptRoot\$Id.tmp", $result)
+    Move-Item "$Id.tmp" "$Id.health" -ErrorAction Stop
+  } catch { }
   exit
 }
 # no input file: the caller timed out and gave up, do not run it late
@@ -138,6 +158,22 @@ try {
   }
   'code=' + [IO.File]::ReadAllText("$f.exit")
 } finally { Remove-Item "$f.*" -Force -ErrorAction SilentlyContinue }
+"""
+
+HEALTH = r"""
+$f = "$Dir\@ID@"
+try {
+  Find
+  if (-not $CallPane) { 'health=invalid'; exit 1 }
+  & herdr pane run $CallPane "$Run health @ID@" *> $null
+  $end = (Get-Date).AddSeconds(30)
+  while (-not (Test-Path -LiteralPath "$f.health") -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+  if (-not (Test-Path -LiteralPath "$f.health")) { 'health=timeout'; exit 1 }
+  $result = [IO.File]::ReadAllText("$f.health")
+  if ($result -cnotmatch '\A(ok|timeout|limit|exit|stderr|invalid|checks|cleanup|session0|elevated|missing)\z') { $result = 'invalid' }
+  'health=' + $result
+} catch { 'health=invalid' }
+finally { Remove-Item "$f.*" -Force -ErrorAction SilentlyContinue }
 """
 
 DOWN = r"""
@@ -237,6 +273,16 @@ def call(host, tool, params, shot=False):
     return "", stdout, png
 
 
+def health(host):
+    """固定非 UI readiness；只接受 allowlist 分類，不回傳遠端任意錯誤內容。"""
+    request_id = secrets.token_hex(8)
+    if not put(host, f"{request_id}.in", "{}"):
+        return "transfer"
+    out = send(host, "health", HEALTH, timeout=45, ID=request_id)
+    result = out.get("health")
+    return result if "error" not in out and result in HEALTH_CODES else "invalid"
+
+
 def cmd_up(args):
     if args.create_task or args.key_env or args.local_port is not None:
         die(f"{args.service} 沒有 task、key、port：不能用 --create-task、--key-env、--local-port")
@@ -259,12 +305,12 @@ def cmd_up(args):
     out = send(args.host, "up", UP)
     if "error" in out:
         fail(f"起不來：{reason(out['error'])}")
-    error, _, _ = call(args.host, "list_windows", {})
-    if error:
-        fail(f"常駐程式在，但呼叫 list_windows 失敗：{error}")
+    result = health(args.host)
+    if result != "ok":
+        fail(f"常駐程式在，但 health readiness 失敗（{result}）；未枚舉視窗，不自動重試")
     set_recorded(args.service, args.host, True)
     say(f"{args.service} 在 {args.host} " + ("已經起好" if out.get("daemon") == "running" else "起好了")
-        + f"：那台 herdr 的 workspace {LABEL}，list_windows 通過")
+        + f"：那台 herdr 的 workspace {LABEL}，health readiness 通過（非 GUI 驗收）")
     if out.get("daemon") == "foreign":
         say("常駐程式本來就在跑，不是這支起的：借用它，down 不會停它")
     say(f"呼叫：remote-access call {args.service} {args.host} <tool> '<json>'")
