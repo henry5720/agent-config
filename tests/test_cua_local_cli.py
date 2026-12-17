@@ -1,0 +1,212 @@
+"""兩個公開入口只接 fake 官方CLI；不啟真Driver、不碰登入桌面。"""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "skills/remote-access/scripts"
+sys.path.insert(0, str(SCRIPTS))
+import remote_access_cua_local as local
+import remote_access_cua_process as execution
+from remote_access_cua_windows import NativeWindows, Refused
+
+FAKE = r'''
+import json,os,sys,time,subprocess
+from pathlib import Path
+root=Path(__file__).parent
+args=sys.argv[1:]
+with (root/'argv.jsonl').open('a',encoding='utf-8') as log: log.write(json.dumps(args)+'\n')
+mode=args[0]
+socket=args[args.index('--socket')+1]
+nonce=socket.rsplit('-',1)[1]
+alive=root/'state'/ (nonce+'.alive')
+if mode=='serve':
+ p=Path(args[args.index('--pid-file')+1]);p.write_text(str(os.getpid()))
+ alive.write_text(str(os.getpid()))
+ end=time.monotonic()+30
+ while alive.exists() and time.monotonic()<end:time.sleep(.01)
+ sys.exit(0)
+if mode=='stop':
+ expected=int(args[args.index('--expected-pid')+1])
+ if not alive.exists() or int(alive.read_text())!=expected:sys.exit(9)
+ alive.unlink();sys.stdout.buffer.write(b'stop-ok\n');sys.exit(0)
+params=sys.stdin.buffer.read()
+(root/'input.json').write_bytes(params)
+if args[1]=='health_report':
+ if os.environ.get('FAKE_HEALTH')=='bad':print('{"PRIVATE_TITLE":"do-not-echo"}');sys.exit(0)
+ print(json.dumps({'schema_version':'1','platform':'win32','driver_version':'0.73.7','overall':'ok','checks':[{'name':n,'status':'pass','message':'fixture'} for n in ['binary_version','platform_supported','session_active']]}));sys.exit(0)
+if args[1]=='slow':
+ child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'])
+ (root/'child.pid').write_text(str(child.pid));time.sleep(30)
+if '--screenshot-out-file' in args:Path(args[args.index('--screenshot-out-file')+1]).write_bytes(b'PNG\x00\xff')
+sys.stdout.buffer.write(b'\x00\xffofficial\n');sys.stderr.buffer.write(b'\x80err\n');sys.exit(47)
+'''
+
+
+class BinaryOutput(io.StringIO):
+    def __init__(self):
+        super().__init__(); self.buffer = io.BytesIO()
+    def reconfigure(self, **kwargs):
+        pass
+
+
+class FakeOS:
+    def __init__(self, root):
+        self.root = root; self.processes = {}; self.overrides = {}; self.commands = []
+        self.native = NativeWindows() if os.name == "nt" else None
+        current = self.native.inspect(os.getpid()) if self.native else {"sid": "fixture-user", "session": 17}
+        self.ctx = {k: current[k] for k in ("sid", "session")}
+    def context(self): return dict(self.ctx)
+    def locations(self): return Path(sys.executable), self.root / "state"
+    def canonical_exe(self, exe):
+        return self.native.inspect(os.getpid())["exe"] if self.native else os.path.normcase(str(exe))
+    def command(self, exe, *args):
+        self.commands.append(args)
+        return [str(exe), str(self.root / "fake_cli.py"), *args]
+    def secure(self, path, sid):
+        if path.is_symlink() or sid != self.ctx["sid"]:
+            raise Refused("fake state owner/reparse mismatch")
+    def inspect(self, pid):
+        if pid in self.overrides: return self.overrides[pid]
+        item = self.processes.get(pid)
+        if not item or item.poll() is not None: return None
+        if self.native: return self.native.inspect(pid)
+        return {"pid": pid, "created": pid * 100, "exe": os.path.normcase(sys.executable), **self.ctx}
+    def launch(self, argv):
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.processes[process.pid] = process
+        return process
+    def marker(self, socket): return self.root / "state" / (socket.rsplit("-", 1)[1] + ".alive")
+    def pipe_present(self, socket): return self.marker(socket).exists()
+    def peer_check(self, socket, pid):
+        if not self.marker(socket).exists() or int(self.marker(socket).read_text()) != pid:
+            raise Refused("fake foreign socket")
+    def close(self):
+        for process in self.processes.values():
+            if process.poll() is None: process.kill()
+            process.wait(timeout=3)
+
+
+class OfficialLocalCliTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / "fake_cli.py").write_text(FAKE, encoding="ascii")
+        self.api = FakeOS(self.root); self.addCleanup(self.api.close)
+        self.env = {"REMOTE_ACCESS_SERVICES": str(self.root / "services.yaml")}
+        (self.root / "services.yaml").write_text('services:\n  cua:\n    mode: herdr\n    local_windows: true\n', encoding="ascii")
+        self.entries = [ROOT / "skills/device-access/scripts/device-access", SCRIPTS / "remote-access"]
+
+    def invoke(self, entry, argv):
+        loader = importlib.machinery.SourceFileLoader("local_entry", str(entry))
+        spec = importlib.util.spec_from_loader(loader.name, loader); module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        out = BinaryOutput(); err = BinaryOutput(); code = 0
+        with patch.dict(os.environ, self.env), patch.object(sys, "platform", "win32"), \
+                patch.object(local, "NativeWindows", return_value=self.api), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try: module.main(argv)
+            except SystemExit as exit:
+                code = exit.code if isinstance(exit.code, int) else 1
+        return code, out, err
+
+    def state(self): return json.loads((self.root / "state/state.json").read_text())
+
+    def test_two_entries_up_ps_call_down_preserve_real_bytes_exit_and_argv(self):
+        for entry in self.entries:
+            with self.subTest(entry=entry.name):
+                code, out, err = self.invoke(entry, ["up", "cua", "--local"])
+                self.assertEqual(code, 0, err.getvalue()); self.assertIn('"health": "ok"', out.getvalue())
+                state = self.state(); self.assertNotIn("cua-driver", state["socket"])
+                self.assertEqual(self.invoke(entry, ["ps", "cua", "--local"])[0], 0)
+                shot = self.root / "shot 空 白.png"
+                params = '{"message":"中文; & no-shell"}'
+                code, out, err = self.invoke(entry, ["call", "cua", "--local", "fixture", params, "--screenshot", str(shot)])
+                self.assertEqual((code, out.buffer.getvalue(), err.buffer.getvalue()), (47, b"\x00\xffofficial\n", b"\x80err\n"))
+                self.assertEqual((self.root / "input.json").read_bytes(), params.encode())
+                self.assertEqual(shot.read_bytes(), b"PNG\x00\xff")
+                self.assertEqual(self.invoke(entry, ["down", "cua", "--local"])[0], 0)
+                self.assertFalse((self.root / "state/state.json").exists())
+        calls = [args for args in self.api.commands if args[0] == "stop"]
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all("--expected-pid" in args for args in calls))
+
+    def test_known_identity_session_pidfile_and_peer_mismatches_never_call_or_stop(self):
+        self.assertEqual(self.invoke(self.entries[0], ["up", "cua", "--local"])[0], 0)
+        state = self.state(); before = len(self.api.commands)
+        for field, wrong in (("created", state["created"] + 1), ("exe", "foreign"), ("sid", "foreign"), ("session", -1)):
+            self.api.overrides[state["pid"]] = {k: state[k] for k in ("pid", "created", "exe", "sid", "session")}
+            self.api.overrides[state["pid"]][field] = wrong
+            for action in ("call", "down"):
+                argv = [action, "cua", "--local"] + (["fixture"] if action == "call" else [])
+                self.assertNotEqual(self.invoke(self.entries[0], argv)[0], 0)
+        self.api.overrides.clear()
+        self.api.marker(state["socket"]).write_text("123")
+        self.assertNotEqual(self.invoke(self.entries[0], ["down", "cua", "--local"])[0], 0)
+        self.api.marker(state["socket"]).write_text(str(state["pid"]))
+        (self.root / "state" / state["pidfile"]).write_text("123")
+        self.assertNotEqual(self.invoke(self.entries[0], ["call", "cua", "--local", "fixture"])[0], 0)
+        self.assertEqual(len(self.api.commands), before)
+
+    def test_health_never_echoes_title_or_creates_raw_output_files(self):
+        self.assertEqual(self.invoke(self.entries[0], ["up", "cua", "--local"])[0], 0)
+        with patch.dict(os.environ, {"FAKE_HEALTH": "bad"}):
+            code, out, err = self.invoke(self.entries[1], ["ps", "cua", "--local"])
+        self.assertEqual(code, 1); self.assertIn('"health": "invalid"', out.getvalue())
+        self.assertNotIn("PRIVATE_TITLE", out.getvalue() + err.getvalue())
+        self.assertFalse(any(p.suffix in (".out", ".err") for p in (self.root / "state").iterdir()))
+
+    def test_timeout_is_not_retried_and_preserves_daemon_state(self):
+        self.assertEqual(self.invoke(self.entries[0], ["up", "cua", "--local"])[0], 0)
+        state = self.state()
+        with patch.object(local, "run_cli", return_value=execution.Result(124, status="timeout")) as runner:
+            code, out, err = self.invoke(self.entries[1], ["call", "cua", "--local", "fixture"])
+        self.assertEqual(code, 124); self.assertEqual(runner.call_count, 1)
+        self.assertIn("不重試", err.getvalue())
+        self.assertEqual(self.state(), state); self.assertIsNotNone(self.api.inspect(state["pid"]))
+
+    def test_stale_process_with_existing_socket_is_foreign_not_adopted(self):
+        self.assertEqual(self.invoke(self.entries[0], ["up", "cua", "--local"])[0], 0)
+        state = self.state(); self.api.overrides[state["pid"]] = None
+        before = len(self.api.commands)
+        self.assertNotEqual(self.invoke(self.entries[0], ["up", "cua", "--local"])[0], 0)
+        self.assertEqual(len(self.api.commands), before)
+        self.assertTrue((self.root / "state/state.json").exists())
+
+    def test_lock_rejects_concurrent_operation(self):
+        manager = local.LocalCua(self.api)
+        with manager.lock():
+            with self.assertRaises(Refused):
+                with local.LocalCua(self.api).lock(): pass
+
+    @unittest.skipUnless(os.name == "nt", "Windows原生Job才驗後代回收；不測實際登入桌面")
+    def test_windows_finite_job_timeout_kills_owned_wrapper_descendant(self):
+        result = execution.run_cli([sys.executable, str(self.root / "fake_cli.py"), "call", "slow", "--socket", "fixture-abc"], timeout=3, capture=True)
+        self.assertEqual(result.status, "timeout")
+        child = int((self.root / "child.pid").read_text())
+        end = time.monotonic() + 3
+        while self.api.native.inspect(child) is not None and time.monotonic() < end: time.sleep(.02)
+        self.assertIsNone(self.api.native.inspect(child))
+
+    @unittest.skipUnless(os.name == "nt", "Windows原生API只在Windows驗")
+    def test_windows_inspector_reads_actual_held_process_and_state_acl(self):
+        native = self.api.native
+        own = native.inspect(os.getpid())
+        self.assertEqual(own["pid"], os.getpid()); self.assertGreater(own["created"], 0)
+        # CI可能elevated，不能以它冒充一般權限active desktop驗收。
+        with patch.object(native, "inspect", return_value={**own, "session": 0}):
+            with self.assertRaises(Refused): native.context()
+
+
+if __name__ == "__main__": unittest.main()

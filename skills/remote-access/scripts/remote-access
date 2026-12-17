@@ -5,7 +5,7 @@
   remote-access up <服務> <host> …                                 在那台起服務、開 serve、驗證
   remote-access down <服務> <host>                                 收掉那台的服務和 serve
   remote-access call cua <host> <tool> ['<json>']                  呼叫那台 Cua 的一個 tool，印它回的 JSON
-  remote-access <up|ps|call|down> cua --local …                    共用 cua.local_windows 許可；native owned transport 尚未完成
+  remote-access <up|ps|call|down> cua --local …                    共用 cua.local_windows 許可；原生 Windows 直接呼叫官方 CLI
   remote-access ps [<服務> [<host>]]                               列出在跑的服務、接哪台、驗證過沒
   remote-access key <init|rotate>                                  agent 這台的固定 key：產生、換新並同步
   remote-access mcp <服務>                                         一個 MCP 入口（stdio），工具帶 host 轉發到 up 過的機器

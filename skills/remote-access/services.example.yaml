@@ -80,4 +80,4 @@ services:
     # 原生 Windows 本機 CUA 的獨立 opt-in，缺省 false；只准此 base，不准 hosts override。
     # 與 Windows-MCP proxy.local_stdio_windows 無關；不會授權其他服務或 SSH alias local。
     # local_windows: true
-    # 配置與 --local 選路已接入；owned transport 尚未完成，true 仍不代表 ready 或會啟動。
+    # 原生 Windows 直接呼叫官方 CLI；需非提權 active 登入session，先 up 再 call。true 不代表 ready。

@@ -11,7 +11,7 @@
 | 舊命令 | remote-access 仍可用 | 僅舊入口保留唯一 host 可省略與 WSL hostname shortcut |
 | 配置／state／key／task | 沒有搬家 | 沿用既有私人 services.yaml 與連線記錄 |
 | SSH／Funnel／quick tunnel | 留在 remote-access | 不把非裝置連線命令整包改名 |
-| CUA | 既有 remote CLI 不變；`--local` 讀同一份配置的專用許可 | 沒有變 MCP；native owned transport 尚未完成，配置有效也不代表 ready |
+| CUA | 既有 remote CLI 不變；`--local` 讀同一份配置的專用許可，直接執行官方 CLI | 不是 MCP／代理；離線配置有效不代表 ready或GUI驗收 |
 
 ## 更新順序與確認點
 
@@ -27,7 +27,23 @@ SSH config／Include 是 SSH alias 的來源，無需再寫一份 host／IP／us
 
 HTTP、本機 stdio、Herdr 仍沿用各自配置；不強造 SSH alias，也不因 HostName 相同就把不同連線宣稱為同一裝置。離線名錄的 configured／recorded 狀態不代表連得上、登入桌面可用或允許起服務。
 
-CUA 本機與 Windows-MCP 本機共用「明確選這台、服務許可各自檢查」的規則，不共用 transport 設定；任一服務的本機許可不會授權另一個。CUA 的 base opt-in 格式及現階段未完成界線直接看 public example，不新增裝置 registry 或另一份私人配置。
+CUA 本機與 Windows-MCP 本機共用「明確選這台、服務許可各自檢查」的規則，不共用 transport 設定；任一服務的本機許可不會授權另一個。CUA 的 base opt-in 格式看 public example，不新增裝置 registry 或另一份私人配置。
+
+## CUA 本機
+
+流程與命令只放在 [skill 的 CUA 分支](../../skills/device-access/SKILL.md#cua)。本機包裝只負責目標、官方固定 exe、非提權 active 登入 session、自有 socket／PID、lock與原子紀錄；實際呼叫及輸出格式交給官方 CLI，沒有Rust、SDK、自製IPC或代理。
+
+| 檢查／動作 | 能確認 | 不能保證 |
+|---|---|---|
+| process creation／exe／SID／session、PID檔與socket PID預檢 | 已知身分錯配或foreign時拒絕，不按程序名稱掃殺 | 官方CLI重連後仍是同一個pipe handle；預檢後有替換競態 |
+| state owner／DACL／reparse唯讀檢查、檔案lock與atomic replace | 拒絕已知可被其他身分寫入、連結或格式錯誤的紀錄，序列化本包裝的操作 | 惡意同使用者、系統管理員或檢查後的檔案競態；不是完整sandbox |
+| 官方 `stop --expected-pid` | 停止請求明確帶本紀錄PID；錯配不改成掃殺 | timeout後daemon一定停止；結果未知會保留紀錄，不重試、不盲殺 |
+| finite CLI使用Windows Job | timeout／取消可收回本次CLI及其wrapper後代，原bytes正常串流 | daemon的GUI工作已取消；daemon不因call失敗被強殺 |
+| 非UI health固定摘要 | 只檢binary_version／platform_supported／session_active並隱藏原輸出 | 使用者授權、視窗、輸入或截圖真的成功 |
+
+紀錄在Windows已知LocalAppData的 `agent-config/cua-local`，不是新的裝置配置。只動本紀錄的socket／PID檔；啟動失敗或unknown狀態可能留下自有紀錄供下次明確查詢／停止，不會清除foreign服務。官方bin若是junction，只解析它的最終exe位置，不修改安裝或權限。
+
+原SSH／Herdr分支與既有health測試保留。CI只用fake CLI及隔離資料，不執行真的Driver serve或桌面操作；真機一般權限session、官方安裝與GUI操作仍須另經授權驗收。
 
 ## 驗收界線
 

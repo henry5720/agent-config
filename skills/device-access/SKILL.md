@@ -35,11 +35,21 @@ description: 裝置操作：選定要操作哪台與哪個服務，列本機／S
 
 ## CUA
 
-讀 `windows-access` 的 [cua.md](../windows-access/cua.md)，用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP，也沒有在此新增 CUA MCP／背景 daemon。
+讀 `windows-access` 的 [cua.md](../windows-access/cua.md)，用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP；不另造 MCP、代理或自製常駐程序，啟動的只有官方 Driver。
 
 CUA CLI 用 `cua --local` 取代 SSH host 的位置，不使用 MCP 的 `local:true`。兩個入口共用同一份 `services.yaml`：只有 `services.cua.local_windows: true` 許可本機分支，缺省拒絕，`hosts` override 與其他服務的 proxy 不授權它；欄位與限制看 [public example](../remote-access/services.example.yaml)。真的 SSH alias `local` 仍是遠端，不能與 `--local` 同填。
 
-**原生 local owned transport 尚未完成。** 目前命令只完成選路與許可檢查，Windows 也會停止；`devices` 的 `configured-not-probed`／`transport_status: not-implemented` 不是 ready，不得依此啟服務或改走 SSH localhost／Windows-MCP。一般權限 Herdr／登入桌面 session 與 Driver 行為另驗；locator／版本可讀不能代替 serve／call／GUI 驗收。
+原生 Windows 本機流程（`remote-access` 同參數）：
+
+1. `device-access config check`；確認明確允許 `cua.local_windows`。必須由該使用者的非提權 active 登入 session 執行，session 0、不同登入者、WSL 都拒絕。
+2. `device-access up cua --local`：只從官方固定 LocalAppData/Programs/Cua/cua-driver/bin/cua-driver.exe 執行 `serve`，建立唯一自有 socket/PID 檔與原子紀錄，不自裝或碰既有 foreign Driver。
+3. `device-access ps cua --local`：只做固定3項 `health_report`，僅輸出分類；`health: ok` 表示非UI檢查通過，不代表GUI或客戶畫面驗收。`devices` 是離線 `configured-not-probed`，不是 ready。
+4. `device-access call cua --local <tool> '<json>' [--screenshot <檔案>]`：官方 CLI argv、shell=False；JSON走stdin，原始stdout/stderr bytes、exit與截圖參數直接交給CLI，不重造formatter或SDK。
+5. `device-access down cua --local`：核紀錄的PID/creation/exe/user/session及socket後，只用官方 `stop --expected-pid`；不按名稱掃殺，unknown／timeout／取消不重試。有限CLI wrapper及後代由owned Job回收，daemon不因call取消而盲殺。
+
+紀錄與lock在Windows已知LocalAppData下的 `agent-config/cua-local`；唯讀核owner/DACL、拒state reparse及已知錯配。失敗保留可核對的自有紀錄，先回報，不自行刪foreign檔、改ACL或換其他endpoint。
+
+**只承諾操作前身分檢查，不承諾同 handle。** 官方CLI內部會依socket path重新連線；檢查後仍有替換競態，不能把預檢宣稱為每個RPC的強綁定。完整限制與未驗範圍看[人看的說明](../../docs/skills/device-access.md#cua-本機)。
 
 ## 舊入口
 

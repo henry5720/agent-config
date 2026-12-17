@@ -84,9 +84,21 @@ class LocalCuaConfigTest(unittest.TestCase):
         self.data["services"]["cua"]["local_windows"] = True
         self.write()
         for entry in (DEVICE, REMOTE):
-            result = self.cli(entry, "up", "cua", "--local")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("原生 Windows" if sys.platform != "win32" else "transport 尚未完成", result.stderr)
+            if sys.platform == "win32":
+                # 允許後也不在CI嘗試真的up；以確定拒絕的OS gate驗兩入口。
+                import remote_access_cua_local as local
+                from remote_access_cua_windows import Refused
+                loader = importlib.machinery.SourceFileLoader("gate_entry", str(entry))
+                spec = importlib.util.spec_from_loader(loader.name, loader)
+                module = importlib.util.module_from_spec(spec); loader.exec_module(module)
+                with patch.dict(os.environ, self.env), patch.object(local, "NativeWindows", side_effect=Refused("fixture session gate")), \
+                        contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                    module.main(["up", "cua", "--local"])
+                self.assertEqual(error.exception.code, 1)
+            else:
+                result = self.cli(entry, "up", "cua", "--local")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("原生 Windows", result.stderr)
             self.assertFalse((self.root / ".local").exists())
 
     def test_mcp_permission_cannot_authorize_cua_or_vice_versa(self):
@@ -164,7 +176,7 @@ class LocalCuaConfigTest(unittest.TestCase):
             self.assertEqual([row["service"] for row in local], ["cua"] if enabled else [])
             if enabled:
                 self.assertEqual(local[0]["state"], "configured-not-probed")
-                self.assertEqual(local[0]["transport_status"], "not-implemented")
+                self.assertEqual(local[0]["transport_status"], "official-cli-not-probed")
 
 
 class LocalSelectorAbbreviationTest(unittest.TestCase):

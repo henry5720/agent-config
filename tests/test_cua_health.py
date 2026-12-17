@@ -1,5 +1,4 @@
 """實跑同一份 memory probe，只接 Python fixture，不啟動 Driver／桌面服務。"""
-import base64
 import json
 import os
 from pathlib import Path
@@ -102,28 +101,6 @@ class FixedInputParserTest(unittest.TestCase):
 
 @unittest.skipUnless(PWSH, "沒有 PowerShell；CI 的 TEST_POWERSHELL 必須實跑")
 class HealthProbeTest(unittest.TestCase):
-    def test_shared_pure_validator_returns_only_fixed_codes(self):
-        report = {"schema_version": "1", "platform": "win32", "driver_version": "0.73.7", "overall": "ok",
-                  "checks": [{"name": name, "status": "pass", "message": SENTINEL}
-                             for name in ("binary_version", "platform_supported", "session_active")]}
-        cases = ((json.dumps(report).encode(), b"ok"),
-                 (json.dumps({**report, "title": SENTINEL}).encode(), b"invalid"),
-                 (json.dumps({**report, "checks": []}).encode(), b"checks"),
-                 (b"\xff" + SENTINEL.encode(), b"invalid"))
-        for payload, verdict in cases:
-            with self.subTest(verdict=verdict), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
-                script = root / "pure.ps1"
-                script.write_text(f". {ps_quote(PROBE)}\n"
-                                  "$bytes = [Convert]::FromBase64String($env:CUA_PURE_BYTES)\n"
-                                  "[Console]::Out.Write([string](Test-CuaHealthReport -Output $bytes))\n", encoding="ascii")
-                result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(script)],
-                                        env={**os.environ, "CUA_PURE_BYTES": base64.b64encode(payload).decode()},
-                                        capture_output=True, timeout=10)
-                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, verdict, b""))
-                self.assertEqual({p.name for p in root.iterdir()}, {"pure.ps1"})
-                self.assertNotIn(SENTINEL.encode(), script.read_bytes())
-
     def run_probe(self, mode, expected, index=0):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
