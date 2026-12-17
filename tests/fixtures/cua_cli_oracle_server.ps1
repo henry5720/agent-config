@@ -3,21 +3,28 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($Pipe -cnotmatch '\Acua-cli-oracle-[0-9a-f]{24}\z') { exit 2 }
 $utf8 = New-Object Text.UTF8Encoding($false, $true)
+function Mark([string]$Stage) { [IO.File]::WriteAllText((Join-Path $Root ('diag-' + $Stage)), '1', $utf8) }
+Mark 'entry'
 $case = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($CaseFile, $utf8))
+Mark 'case-read'
 $self = [Diagnostics.Process]::GetCurrentProcess()
 $records = New-Object 'Collections.Generic.List[object]'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $done = $false
 [IO.File]::WriteAllText((Join-Path $Root 'pid'), [string]$self.Id, $utf8)
+Mark 'process-known'
 try {
   while (-not $done -and $clock.ElapsedMilliseconds -lt 20000 -and -not (Test-Path -LiteralPath (Join-Path $Root 'stop'))) {
+    Mark 'pipe-enter'
     $server = New-Object IO.Pipes.NamedPipeServerStream($Pipe, [IO.Pipes.PipeDirection]::InOut, 1, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous)
+    Mark 'pipe-created'
     try {
       if (-not (Test-Path -LiteralPath (Join-Path $Root 'ready'))) { [IO.File]::WriteAllText((Join-Path $Root 'ready'), 'ready', $utf8) }
       $connect = $server.WaitForConnectionAsync()
       while (-not $connect.IsCompleted -and $clock.ElapsedMilliseconds -lt 20000 -and -not (Test-Path -LiteralPath (Join-Path $Root 'stop'))) { Start-Sleep -Milliseconds 10 }
       if (-not $connect.IsCompleted) { break }
       $null = $connect.GetAwaiter().GetResult()
+      Mark 'accepted'
       $reader = New-Object IO.StreamReader($server, $utf8, $false, 4096, $true)
       try {
         while (-not $done -and $clock.ElapsedMilliseconds -lt 20000) {
@@ -29,6 +36,7 @@ try {
           if ($line.Length -gt 65536) { throw 'fixture request limit' }
           $request = ConvertFrom-Json -InputObject $line
           if ($request.method -cnotin @('metadata','call','session_end','shutdown_if_pid')) { throw 'unexpected fixture method' }
+          Mark 'request'
           $records.Add($request)
           switch -CaseSensitive ($request.method) {
             'metadata' {
@@ -67,5 +75,6 @@ try {
     } finally { $server.Dispose() }
   }
 } finally {
+  Mark 'exiting'
   [IO.File]::WriteAllText((Join-Path $Root 'records.json'), (ConvertTo-Json -InputObject @($records.ToArray()) -Depth 40 -Compress), $utf8)
 }

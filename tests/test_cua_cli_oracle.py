@@ -24,6 +24,46 @@ OPT_IN = os.environ.get("CUA_CLI_ORACLE") == "1"
 PREFIX = "cua-cli-oracle-"
 
 
+class FixtureCapture:
+    """立即消費兩條 pipe；只回報固定分類與計數，不輸出原文。"""
+    def __init__(self, process):
+        self.data = [bytearray(), bytearray()]
+        self.counts = [0, 0]
+        self.overflow = threading.Event()
+        self.error = threading.Event()
+        self.threads = []
+        for index, stream in enumerate((process.stdout, process.stderr)):
+            thread = threading.Thread(target=self.drain, args=(index, stream), daemon=True)
+            self.threads.append(thread)
+            thread.start()
+
+    def drain(self, index, stream):
+        try:
+            while chunk := os.read(stream.fileno(), 4096):
+                self.counts[index] += len(chunk)
+                if len(self.data[index]) + len(chunk) <= 65536:
+                    self.data[index].extend(chunk)
+                else:
+                    self.overflow.set()
+        except OSError:
+            self.error.set()
+        finally:
+            stream.close()
+
+    def finish(self):
+        for thread in self.threads:
+            thread.join(timeout=3)
+        return not any(t.is_alive() for t in self.threads)
+
+    def classification(self):
+        text = bytes(self.data[1]).decode("utf-8", errors="replace").lower()
+        labels = ("parsererror", "parameterbinding", "convertfrom-json", "namedpipeserverstream", "new-object")
+        result = {label: label in text for label in labels}
+        result["clixml"] = "#< clixml" in text
+        result["utf8_invalid"] = "\ufffd" in text
+        return result
+
+
 def require_hosted():
     if not (os.environ.get("CUA_CLI_ORACLE") == "1" and sys.platform == "win32"
             and os.environ.get("GITHUB_ACTIONS") == "true"
@@ -129,6 +169,18 @@ def prepare_cli(root):
 
 
 class OracleGateTest(unittest.TestCase):
+    def test_fixture_capture_is_bounded_and_classifies_without_original(self):
+        process = subprocess.Popen([sys.executable, "-c", "import sys;sys.stderr.buffer.write(b'ParserError FAKE_PRIVATE_SENTINEL'+b'x'*70000)"],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        capture = FixtureCapture(process)
+        self.addCleanup(lambda: process.poll() is None and process.kill())
+        self.assertEqual(process.wait(timeout=3), 0)
+        self.assertTrue(capture.finish())
+        self.assertTrue(capture.overflow.is_set())
+        self.assertLessEqual(len(capture.data[1]), 65536)
+        self.assertTrue(capture.classification()["parsererror"])
+        self.assertNotIn("FAKE_PRIVATE_SENTINEL", json.dumps(capture.classification()))
+
     def test_default_service_and_unbound_stop_fail_before_process(self):
         prefix = "\\\\.\\pipe\\" + PREFIX
         cases = [["serve"], ["call", "fixture", "{}"],
@@ -191,12 +243,16 @@ class OfficialCliOracleTest(unittest.TestCase):
         return bounded_process([str(cls.exe), *args], env=env, cwd=cls.base)
 
     def setUp(self):
+        if getattr(type(self), "startup_blocked", False):
+            self.skipTest("首個 fixture startup 失敗後停止 replay；不是 conformance 通過")
         self.root = self.base / secrets.token_hex(8)
         self.root.mkdir()
         self.server = None
         self.addCleanup(self.cleanup_server)
 
     def start_server(self, case):
+        if getattr(type(self), "startup_blocked", False):
+            self.skipTest("首個 fixture startup 失敗後停止 replay")
         self.cleanup_server()
         self.server_root = self.root
         self.pipe = PREFIX + secrets.token_hex(12)
@@ -208,10 +264,21 @@ class OfficialCliOracleTest(unittest.TestCase):
                                         "-Root", str(self.root), "-CaseFile", str(path)],
                                        env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.capture = FixtureCapture(self.server)
+        self.startup_failure = None
         end = time.monotonic() + 10
         while not (self.root / "ready").exists():
-            if self.server.poll() is not None or time.monotonic() >= end:
-                raise RuntimeError("oracle fake pipe did not become ready")
+            if self.server.poll() is not None:
+                self.startup_failure = "early-exit"
+            elif self.capture.overflow.is_set():
+                self.startup_failure = "capture-limit"
+            elif time.monotonic() >= end:
+                self.startup_failure = "ready-timeout"
+            if self.startup_failure:
+                type(self).startup_blocked = True
+                first = self.startup_failure
+                self.cleanup_server()
+                raise RuntimeError("oracle fixture startup: " + first)
             time.sleep(0.01)
         self.pid = int((self.root / "pid").read_text(encoding="utf-8"))
         self.assertEqual(self.pid, self.server.pid)
@@ -221,18 +288,37 @@ class OfficialCliOracleTest(unittest.TestCase):
             return
         (self.server_root / "stop").write_text("stop", encoding="ascii")
         forced = False
+        before = self.server.poll()
+        pid = self.server.pid
         try:
-            out, err = self.server.communicate(timeout=3)
+            self.server.wait(timeout=3)
         except subprocess.TimeoutExpired:
             forced = True
             self.server.kill()
-            out, err = self.server.communicate(timeout=3)
+            self.server.wait(timeout=3)
         code = self.server.returncode
+        eof = self.capture.finish()
+        stages = {name: (self.server_root / ("diag-" + name)).exists() for name in
+                  ("entry", "case-read", "process-known", "pipe-enter", "pipe-created", "accepted", "request", "exiting")}
+        print("CUA_ORACLE_FIXTURE_DIAG " + json.dumps({
+            "reason": self.startup_failure or "ready", "pid": pid, "exit_before_cleanup": before,
+            "exit_after_cleanup": code, "pid_file": (self.server_root / "pid").exists(),
+            "ready_file": (self.server_root / "ready").exists(), "stages": stages,
+            "stdout_bytes": self.capture.counts[0], "stderr_bytes": self.capture.counts[1],
+            "stderr_classes": self.capture.classification(), "overflow": self.capture.overflow.is_set(),
+            "read_error": self.capture.error.is_set(), "eof": eof, "forced": forced}, sort_keys=True))
         self.server = None
+        # 首個 startup error 已保存；回收診斷不能用第二個 assertion 蓋掉它。
+        if self.startup_failure:
+            if not eof:
+                raise RuntimeError("oracle startup failed; stream cleanup unconfirmed")
+            return
         self.assertFalse(forced, "fake server 已按 owned handle 回收，但未正常結束")
         self.assertEqual(code, 0)
-        self.assertEqual(out, b"")
-        self.assertEqual(err, b"")
+        self.assertTrue(eof)
+        self.assertFalse(self.capture.error.is_set())
+        self.assertFalse(self.capture.overflow.is_set())
+        self.assertEqual(self.capture.counts, [0, 0])
 
     def records(self):
         self.cleanup_server()
