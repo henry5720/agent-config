@@ -16,8 +16,13 @@ import json, os, sys, time
 from pathlib import Path
 Path("pid").write_text(str(os.getpid()))
 assert sys.argv[1:] == ["health_report"]
-assert json.load(sys.stdin) == {"include": ["binary_version", "platform_supported", "session_active"]}
 mode = os.environ["CUA_HEALTH_TEST"]
+raw_input = sys.stdin.buffer.read()
+if mode == "stdin-diagnostic":
+    Path("fixed-stdin.hex").write_text(raw_input.hex(), encoding="ascii")
+    print("{}")
+    sys.exit(0)
+assert json.loads(raw_input.decode("utf-8")) == {"include": ["binary_version", "platform_supported", "session_active"]}
 sentinel = os.environ["CUA_HEALTH_SENTINEL"]
 if mode in ("flood", "stderr-flood", "timeout"):
     if mode == "timeout":
@@ -30,7 +35,18 @@ if mode in ("flood", "stderr-flood", "timeout"):
 report = {"schema_version": "1", "platform": "win32", "driver_version": "0.73.7", "overall": "ok",
           "checks": [{"name": name, "status": "pass", "message": sentinel}
                      for name in ("binary_version", "platform_supported", "session_active")]}
-if mode == "valid-skipped":
+if mode == "official" or mode.startswith("build-"):
+    report["build"] = {"version": "0.73.7", "git_sha": "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9",
+                       "exe_sha256": "a" * 64}
+if mode == "build-empty": report["build"].update(git_sha="", exe_sha256="")
+if mode == "build-unknown": report["build"]["secret"] = sentinel
+if mode == "build-type": report["build"]["version"] = True
+if mode == "build-version": report["build"]["version"] = "0.0.1"
+if mode == "build-sha": report["build"]["git_sha"] = sentinel
+if mode == "build-hash": report["build"]["exe_sha256"] = sentinel
+if mode == "build-null": report["build"] = None
+if mode == "build-array": report["build"] = [report["build"]]
+if mode in ("valid-skipped", "official", "build-empty"):
     report["checks"].extend({"name": name, "status": "skip", "message": sentinel}
                             for name in ("bundle_identity", "tcc_accessibility", "tcc_screen_recording",
                                          "ax_capability", "screen_capture_capability"))
@@ -82,7 +98,14 @@ class HealthProbeTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertEqual(result.stdout.decode().strip(), expected)
             self.assertEqual(result.stderr, b"")
-            self.assertEqual({p.name for p in root.iterdir()}, {"call", "fixture.ps1", "pid"})
+            expected_files = {"call", "fixture.ps1", "pid"}
+            if mode == "stdin-diagnostic":
+                expected_files.add("fixed-stdin.hex")
+                raw = bytes.fromhex((root / "fixed-stdin.hex").read_text(encoding="ascii"))
+                expected = b'{"include":["binary_version","platform_supported","session_active"]}'
+                self.assertIn(raw, (expected, b"\xef\xbb\xbf" + expected))
+                print("CUA_FIXED_STDIN_PREFIX=" + ("UTF8_BOM" if raw.startswith(b"\xef\xbb\xbf") else "NO_BOM"))
+            self.assertEqual({p.name for p in root.iterdir()}, expected_files)
             for path in root.iterdir():
                 self.assertNotIn(SENTINEL.encode(), path.read_bytes())
 
@@ -90,9 +113,17 @@ class HealthProbeTest(unittest.TestCase):
         self.run_probe("valid", "ok")
         self.run_probe("valid-skipped", "ok")
 
+    def test_fixed_official_0737_report_includes_build(self):
+        self.run_probe("official", "ok")
+        self.run_probe("build-empty", "ok")
+
+    def test_fixed_nonsecret_stdin_encoding_diagnostic(self):
+        self.run_probe("stdin-diagnostic", "invalid")
+
     def test_untrusted_payloads_never_echo_or_persist(self):
         for mode in ("bad-json", "utf8", "schema", "platform", "overall", "overall-type", "unknown", "duplicate",
-                     "unexpected-check", "unexpected-probe"):
+                     "unexpected-check", "unexpected-probe", "build-unknown", "build-type", "build-version",
+                     "build-sha", "build-hash", "build-null", "build-array"):
             with self.subTest(mode=mode):
                 self.run_probe(mode, "invalid")
 

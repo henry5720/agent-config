@@ -73,7 +73,16 @@ public sealed class CuaHealthCapture {
     if ($raw -cnotmatch '\A\s*\{') { return 'invalid' }
     $report = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
     $fields = @($report.PSObject.Properties.Name)
-    if ($fields.Count -ne 5 -or @($fields | Where-Object { $_ -cnotin @('schema_version','platform','driver_version','overall','checks') }).Count) { return 'invalid' }
+    if ($fields.Count -notin @(5,6) -or @($fields | Where-Object { $_ -cnotin @('schema_version','platform','driver_version','overall','checks','build') }).Count) { return 'invalid' }
+    if ($fields -ccontains 'build') {
+      $build = $report.build
+      $names = @($build.PSObject.Properties.Name)
+      if ($build -isnot [PSCustomObject] -or $names.Count -ne 3 -or
+          @($names | Where-Object { $_ -cnotin @('version','git_sha','exe_sha256') }).Count -or
+          $build.version -isnot [string] -or $build.version -cne $report.driver_version -or
+          $build.git_sha -isnot [string] -or $build.git_sha -cnotmatch '\A(?:[0-9a-f]{7,64})?\z' -or
+          $build.exe_sha256 -isnot [string] -or $build.exe_sha256 -cnotmatch '\A(?:[0-9a-f]{64})?\z') { return 'invalid' }
+    }
     if ($report.schema_version -isnot [string] -or $report.schema_version -cne '1' -or
         $report.platform -isnot [string] -or $report.platform -cne 'win32' -or
         $report.driver_version -isnot [string] -or $report.driver_version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
