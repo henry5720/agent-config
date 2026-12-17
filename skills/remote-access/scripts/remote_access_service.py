@@ -72,6 +72,7 @@ from urllib.parse import urlsplit
 from remote_access_auth_env import auth_env_path, load_key
 from remote_access_common import probe as probe_url, run, say, verify
 from remote_access_config import load_services
+from remote_access_target import reject_local_abbreviations
 ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # key 會寫進 TOML 字串，只收不用跳脫的字元
 KEY_RE = re.compile(r"[A-Za-z0-9._~+/=-]{16,}")
@@ -811,6 +812,10 @@ def main(argv, prog):
         return local_cua(argv, prog)
     cmd = prog.split()[-1]
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.split("\n\n")[0])
+    try:
+        reject_local_abbreviations(argv)
+    except ValueError as error:
+        parser.error(str(error))
     if cmd == "ps":
         parser.add_argument("--local", action="store_true", help="cua --local：只檢查原生本機許可；不提供 SSH host（owned transport 尚未完成）")
         parser.add_argument("service", nargs="?", help="只查這個服務（預設全部）")

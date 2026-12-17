@@ -167,5 +167,75 @@ class LocalCuaConfigTest(unittest.TestCase):
                 self.assertEqual(local[0]["transport_status"], "not-implemented")
 
 
+class LocalSelectorAbbreviationTest(unittest.TestCase):
+    def invoke(self, entry_path, args):
+        import remote_access_cua as cua
+        import remote_access_service as service
+
+        loader = importlib.machinery.SourceFileLoader("selector_entry", str(entry_path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        entry = importlib.util.module_from_spec(spec)
+        loader.exec_module(entry)
+        effects = []
+
+        class Output(io.StringIO):
+            buffer = io.BytesIO()
+
+            def reconfigure(self, **kwargs):
+                pass
+
+        def handler(name):
+            return lambda value: effects.append((name, value))
+
+        def resolve(value):
+            effects.append(("resolve", value))
+            return {"mode": "herdr"}
+
+        code = 0
+        with patch.object(service, "cmd_up", side_effect=handler("up")), \
+                patch.object(service, "cmd_down", side_effect=handler("down")), \
+                patch.object(service, "cmd_ps", side_effect=handler("ps")), \
+                patch.object(cua, "resolve", side_effect=resolve), \
+                patch.object(cua, "recorded", return_value=[("cua", "box")]), \
+                patch.object(cua, "call", side_effect=lambda *args: (effects.append(("call", args)) or ("", b"{}", b""))), \
+                patch("subprocess.run", side_effect=AssertionError("選機驗證前不可執行任何程序")), \
+                contextlib.redirect_stdout(Output()), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                entry.main(args)
+            except SystemExit as error:
+                code = error.code
+        return code, effects
+
+    def test_abbreviated_local_selectors_never_reach_any_handler(self):
+        for entry in (DEVICE, REMOTE):
+            for action in ("up", "ps", "call", "down"):
+                for selector in ("--l", "--lo", "--loc", "--loca", "--l=true", "--loc=true", "--local-p=18001"):
+                    args = [action, "cua", "box"]
+                    if action == "call":
+                        args += ["health_report", "{}"]
+                    args += [selector]
+                    with self.subTest(entry=entry.name, args=args):
+                        code, effects = self.invoke(entry, args)
+                        self.assertEqual(effects, [], "目標衝突仍抵達操作 handler")
+                        self.assertEqual(code, 2)
+
+    def test_full_local_port_and_literal_local_alias_remain_remote(self):
+        for entry in (DEVICE, REMOTE):
+            with self.subTest(entry=entry.name):
+                code, effects = self.invoke(entry, ["up", "windows-mcp", "box", "--local-port", "18001"])
+                self.assertEqual(code, 0)
+                self.assertEqual(effects[0][0], "up")
+                self.assertEqual(effects[0][1].host, "box")
+                self.assertEqual(effects[0][1].local_port, 18001)
+                code, effects = self.invoke(entry, ["up", "windows-mcp", "box", "--create", "--dry"])
+                self.assertEqual(code, 0)
+                self.assertTrue(effects[0][1].create_task)
+                self.assertTrue(effects[0][1].dry_run)
+                code, effects = self.invoke(entry, ["down", "cua", "local"])
+                self.assertEqual(code, 0)
+                self.assertEqual(effects[0][0], "down")
+                self.assertEqual(effects[0][1].host, "local")
+
+
 if __name__ == "__main__":
     unittest.main()

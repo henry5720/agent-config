@@ -9,7 +9,7 @@ from remote_access_target import explicit_target
 
 def main(argv, prog):
     action = prog.split()[-1]
-    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__, allow_abbrev=False)
     parser.add_argument("service", help="本機 CUA 只接受 services.yaml 的 cua base definition")
     parser.add_argument("--local", action="store_true", required=True,
                         help="執行入口所在裝置；放在 service 後，不再提供 SSH host")
