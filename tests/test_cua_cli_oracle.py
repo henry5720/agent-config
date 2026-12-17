@@ -28,7 +28,12 @@ SIGNATURE_STAGES = ("entry", "home-check-enter", "home-check-valid", "manifest-c
                     "signature-valid", "signature-rejected", "signer-enter", "signer-valid", "signer-rejected", "helper-error")
 SIGNATURE_FLAGS = ("pshome-matches-shell", "manifest-exists", "fixed-path-no-reparse", "manifest-readable",
                    "builtin-search-listed", "command-source-valid")
-ACTOR_STAGES = ("entry", "encoding-enter", "encoding-returned", "case-read-enter", "case-read", "process-opened",
+ACTOR_FLAGS = ("utility-pshome-matches-shell", "utility-manifest-exists", "utility-fixed-path-no-reparse",
+               "utility-manifest-readable", "utility-all-sources-valid", "utility-New-Object-source-valid",
+               "utility-ConvertFrom-Json-source-valid", "utility-ConvertTo-Json-source-valid", "utility-Start-Sleep-source-valid")
+ACTOR_STAGES = ("entry", "utility-check-enter", "utility-path-valid", "utility-import-enter", "utility-import-returned",
+                "utility-source-check-enter", "utility-source-check-valid", "utility-rejected", "utility-helper-error",
+                "encoding-enter", "encoding-returned", "case-read-enter", "case-read", "process-opened",
                 "records-ready", "process-known", "stop-check-enter", "stop-check-returned", "stop-observed",
                 "pipe-enter", "pipe-created", "ready", "accepted", "request", "loop-budget-expired", "exiting")
 PARENT_STAGES = ("spawn-before", "spawn-after", "deadline", "kill", "exit", "streams-finished",
@@ -245,6 +250,18 @@ def prepare_cli(root):
 
 
 class OracleGateTest(unittest.TestCase):
+    def test_actor_utility_candidate_preserves_original_operations(self):
+        source = (FIXTURES / "cua_cli_oracle_server.ps1").read_text(encoding="ascii")
+        self.assertNotIn("Get-Command", source)
+        self.assertIn("Microsoft.PowerShell.Utility.psd1", source)
+        self.assertEqual(source.count("Import-Module -Name $manifest"), 1)
+        self.assertIn("$utf8 = New-Object Text.UTF8Encoding($false, $true)", source)
+        self.assertIn("New-Object IO.Pipes.NamedPipeServerStream", source)
+        for name in ("New-Object", "ConvertFrom-Json", "ConvertTo-Json", "Start-Sleep"):
+            self.assertIn("'" + name + "'=", source)
+        self.assertNotIn("Set-ExecutionPolicy", source)
+        self.assertNotIn("$env:PSModulePath =", source)
+
     def test_signature_candidate_has_no_global_lookup_or_policy_change(self):
         source = (FIXTURES / "cua_oracle_signature.ps1").read_text(encoding="ascii")
         self.assertNotIn("Get-Command", source)
@@ -420,7 +437,7 @@ class OfficialCliOracleTest(unittest.TestCase):
         print("CUA_ORACLE_FIXTURE_DIAG " + json.dumps({
             "reason": self.startup_failure or "ready", "pid": pid, "exit_before_cleanup": before,
             "exit_after_cleanup": code, "pid_file": (self.server_root / "pid").exists(),
-            "ready_file": (self.server_root / "ready").exists(), **stage_summary(self.server_root, ACTOR_STAGES),
+            "ready_file": (self.server_root / "ready").exists(), **stage_summary(self.server_root, ACTOR_STAGES, ACTOR_FLAGS),
             "stdout_bytes": self.capture.counts[0], "stderr_bytes": self.capture.counts[1],
             "stderr_classes": self.capture.classification(), "overflow": self.capture.overflow.is_set(),
             "read_error": self.capture.error.is_set(), "eof": eof, "forced": forced}, sort_keys=True))
