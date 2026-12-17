@@ -1,10 +1,12 @@
 """僅隔離 fixture：同一 pipe handle 的 OS peer gate，不是 production CUA consumer。"""
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -152,6 +154,88 @@ class VerifiedPeerFixtureTest(unittest.TestCase):
         self.assertEqual(self.client(identity), "wire-only-not-ready")
         self.assertEqual(self.requests(root), 1)
         self.assertEqual(self.stop_fixture(identity, root), "fixture-owned-exited")
+
+    def test_launcher_process_exit_and_stream_eof_diagnostic(self):
+        root = self.root / "diagnostic-launch"
+        root.mkdir()
+        begin, wall_begin = time.monotonic(), time.time_ns()
+        elapsed = lambda: round((time.monotonic() - begin) * 1000)
+        launcher = subprocess.Popen(self.command("launch-fixture", "-Pipe", self.pipe, "-Root", root),
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        data = {"stdout": bytearray(), "stderr": bytearray()}
+        eof = {name: threading.Event() for name in data}
+        eof_ms = {name: -1 for name in data}
+        overflow = {name: False for name in data}
+        read_error = {name: False for name in data}
+
+        def drain(name, stream):
+            try:
+                while True:
+                    chunk = os.read(stream.fileno(), 4096)
+                    if not chunk:
+                        eof_ms[name] = elapsed()
+                        eof[name].set()
+                        break
+                    if len(data[name]) + len(chunk) <= 4096:
+                        data[name].extend(chunk)
+                    else:
+                        overflow[name] = True
+            except OSError:
+                read_error[name] = True
+            finally:
+                stream.close()
+
+        readers = [threading.Thread(target=drain, args=(name, stream), daemon=True)
+                   for name, stream in (("stdout", launcher.stdout), ("stderr", launcher.stderr))]
+        for reader in readers:
+            reader.start()
+        diag = {"client_stage": "not-run", "owned_stop": "not-run"}
+        identity = None
+        try:
+            code = launcher.wait(timeout=25)
+            diag.update(launcher_exit_ms=elapsed(), stdout_eof_at_exit=eof["stdout"].is_set(),
+                        stderr_eof_at_exit=eof["stderr"].is_set(), server_ready_at_exit=(root / "ready").exists(),
+                        server_accepted_at_exit=(root / "accepted").exists(),
+                        server_exit_event_at_exit=(root / "server-exit-event").exists())
+            self.assertEqual(code, 0)
+            self.wait_file(root / "ready")
+            identity = self.identity(root)
+            self.orphans.append((identity, root))
+            diag["client_start_ms"] = elapsed()
+            status = self.client(identity)
+            allowed = {"wire-only-not-ready", "identity-mismatch", "peer-mismatch", "peer-unavailable",
+                       "open-process-unavailable", "pin-process-unavailable", "check-identity-unavailable",
+                       "connect-pipe-unavailable", "check-peer-unavailable", "unknown-io", "unknown-timeout"}
+            diag["client_stage"] = status if status in allowed else "unexpected-fixture-output"
+            diag["client_return_ms"] = elapsed()
+            self.assertTrue(status == "wire-only-not-ready", "fixture exchange failed; see fixed client_stage")
+            self.assertEqual(self.requests(root), 1)
+            diag["owned_stop"] = self.stop_fixture(identity, root)
+            diag["owned_stop_ms"] = elapsed()
+            self.assertEqual(diag["owned_stop"], "fixture-owned-exited")
+        finally:
+            if identity is not None and diag["owned_stop"] == "not-run":
+                diag["owned_stop"] = self.stop_fixture(identity, root)
+                diag["owned_stop_ms"] = elapsed()
+            if launcher.poll() is None:
+                launcher.kill()
+                launcher.wait(timeout=3)
+            for reader in readers:
+                reader.join(timeout=2)
+            diag.update(stdout_eof_ms=eof_ms["stdout"], stderr_eof_ms=eof_ms["stderr"],
+                        reader_still_alive=any(reader.is_alive() for reader in readers),
+                        read_error=any(read_error.values()), output_overflow=any(overflow.values()))
+            for name in ("ready", "launcher-returning", "launcher-method-returned", "accepted", "closed",
+                         "accept-timeout", "server-serve-return", "server-exit-event", "stop-forced"):
+                path = root / name
+                diag[name + "_ms"] = round((path.stat().st_mtime_ns - wall_begin) / 1000000) if path.exists() else -1
+            print("CUA_LAUNCHER_DIAG " + json.dumps(diag, sort_keys=True))
+        self.assertFalse(diag["reader_still_alive"])
+        self.assertFalse(diag["read_error"])
+        self.assertFalse(diag["output_overflow"])
+        self.assertTrue(eof["stdout"].is_set() and eof["stderr"].is_set())
+        self.assertEqual(bytes(data["stdout"]).decode().strip(), "fixture-launcher-finished")
+        self.assertEqual(bytes(data["stderr"]), b"")
 
     def test_pre_send_cancel_sends_zero_requests(self):
         _, root, identity = self.server("owned")

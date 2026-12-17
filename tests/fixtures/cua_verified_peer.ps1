@@ -35,12 +35,17 @@ public static class CuaFixturePeer {
   public static string Exchange(string pipe, int pid, int session, long ticks, string exe, string cancel, int budget, bool probeOnly) {
     if (Cancelled(cancel)) return "cancelled-no-request";
     bool sent = false;
+    string phase = "open-process";
     try {
       using (var owner = Process.GetProcessById(pid)) {
+        phase = "pin-process";
         var pinned = owner.Handle;
+        phase = "check-identity";
         if (!Identity(owner, ticks, exe, session)) return "identity-mismatch";
         using (var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous)) {
+          phase = "connect-pipe";
           client.Connect(budget);
+          phase = "check-peer";
           uint peer;
           if (!GetNamedPipeServerProcessId(client.SafePipeHandle.DangerousGetHandle(), out peer))
             return "peer-unavailable";
@@ -70,7 +75,7 @@ public static class CuaFixturePeer {
           }
         }
       }
-    } catch { return sent ? "unknown-io" : "identity-or-connect-unavailable"; }
+    } catch { return sent ? "unknown-io" : phase + "-unavailable"; }
   }
 
   static void Mark(string root, string name, string value) {
@@ -98,6 +103,7 @@ public static class CuaFixturePeer {
         child.WaitForExit(2000);
         return "fixture-launch-failed";
       }
+      Mark(root, "launcher-returning", "ready-to-return");
       return "fixture-launcher-finished";
     }
   }
@@ -111,6 +117,7 @@ public static class CuaFixturePeer {
             File.ReadAllText(Path.Combine(root, "start")) != ticks.ToString()) return "fixture-state-mismatch";
         if (!File.Exists(Path.Combine(root, "stop"))) Mark(root, "stop", "stop");
         if (!owner.WaitForExit(1500)) {
+          if (!File.Exists(Path.Combine(root, "stop-forced"))) Mark(root, "stop-forced", "owned-force-stop");
           owner.Kill();
           if (!owner.WaitForExit(2000)) return "fixture-cleanup-failed";
         }
@@ -121,6 +128,9 @@ public static class CuaFixturePeer {
 
   public static void Serve(string pipe, string root, int stall) {
     var process = Process.GetCurrentProcess();
+    AppDomain.CurrentDomain.ProcessExit += delegate {
+      try { Mark(root, "server-exit-event", "process-exit-event"); } catch { }
+    };
     using (var server = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1,
                PipeTransmissionMode.Byte, PipeOptions.Asynchronous)) {
       Mark(root, "pid", process.Id.ToString());
@@ -132,6 +142,7 @@ public static class CuaFixturePeer {
       int count = 0;
       if (wait.Wait(10000)) {
         wait.GetAwaiter().GetResult();
+        Mark(root, "accepted", "accepted");
         var buffer = new byte[4096];
         var read = server.ReadAsync(buffer, 0, buffer.Length);
         if (read.Wait(5000)) {
@@ -144,18 +155,24 @@ public static class CuaFixturePeer {
           var reply = Encoding.ASCII.GetBytes("{\"ok\":true,\"result\":{}}\n");
           try { server.Write(reply, 0, reply.Length); } catch { }
         }
-      } else { Mark(root, "requests", "0"); }
+      } else {
+        Mark(root, "accept-timeout", "accept-timeout");
+        Mark(root, "requests", "0");
+      }
     }
     Mark(root, "closed", "closed");
     var clock = Stopwatch.StartNew();
     while (!File.Exists(Path.Combine(root, "stop")) && clock.ElapsedMilliseconds < 10000) Thread.Sleep(10);
+    Mark(root, "server-serve-return", "serve-return");
   }
 }
 '@ -ErrorAction Stop | Out-Null
 if ($Mode -eq 'server') {
   [CuaFixturePeer]::Serve($Pipe, $Root, $StallMs)
 } elseif ($Mode -eq 'launch-fixture') {
-  [Console]::Out.WriteLine([CuaFixturePeer]::Launch([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName, $PSCommandPath, $Pipe, $Root))
+  $result = [CuaFixturePeer]::Launch([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName, $PSCommandPath, $Pipe, $Root)
+  [IO.File]::WriteAllText((Join-Path $Root 'launcher-method-returned'), 'method-returned')
+  [Console]::Out.WriteLine($result)
 } elseif ($Mode -eq 'stop-fixture') {
   [Console]::Out.WriteLine([CuaFixturePeer]::StopFixture($ExpectedPid, $ExpectedSession, $ExpectedStart, $ExpectedExe, $Root))
 } elseif ($Mode -in @('client','probe')) {
