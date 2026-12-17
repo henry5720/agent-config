@@ -36,6 +36,9 @@ ACTOR_STAGES = ("entry", "utility-check-enter", "utility-path-valid", "utility-i
                 "encoding-enter", "encoding-returned", "case-read-enter", "case-read", "process-opened",
                 "records-ready", "process-known", "stop-check-enter", "stop-check-returned", "stop-observed",
                 "pipe-enter", "pipe-created", "ready", "accepted", "request", "loop-budget-expired", "exiting")
+HEALTH_STAGES = ("entry", "utility-check-enter", "utility-path-valid", "utility-import-enter", "utility-import-returned",
+                 "utility-source-check-enter", "utility-source-check-valid", "utility-rejected", "utility-helper-error",
+                 "validator-load-enter", "validator-load-returned", "input-decoded", "validator-enter", "validator-returned", "helper-error")
 PARENT_STAGES = ("spawn-before", "spawn-after", "deadline", "kill", "exit", "streams-finished",
                  "ready-seen", "ready-deadline", "startup-failed", "stop-write-before", "stop-write-after")
 
@@ -139,8 +142,10 @@ def scoped_env(root):
     return env
 
 
-def bounded_process(argv, *, env, cwd, timeout=20, diag_root=None):
+def bounded_process(argv, *, env, cwd, timeout=20, diag_root=None, diag_kind="signature", input_kind=None):
     """單一 owned process；個別 CUA child marker 阻止 finite CLI 再包一層。"""
+    if diag_kind not in ("signature", "health") or input_kind not in (None, "official-report", "unknown-fields", "invalid-utf8"):
+        raise ValueError("invalid fixed diagnostic category")
     if diag_root is not None:
         mark_parent(diag_root, "spawn-before")
     process = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.DEVNULL,
@@ -201,12 +206,13 @@ def bounded_process(argv, *, env, cwd, timeout=20, diag_root=None):
             if diag_root is not None:
                 if eof:
                     mark_parent(diag_root, "streams-finished")
-                print("CUA_ORACLE_SIGNATURE_DIAG " + json.dumps({
-                    **stage_summary(diag_root, SIGNATURE_STAGES, SIGNATURE_FLAGS), "reason": failure or "returned",
+                stages, flags = (SIGNATURE_STAGES, SIGNATURE_FLAGS) if diag_kind == "signature" else (HEALTH_STAGES, ACTOR_FLAGS)
+                print("CUA_ORACLE_" + diag_kind.upper() + "_DIAG " + json.dumps({
+                    **stage_summary(diag_root, stages, flags), "reason": failure or "returned",
                     "exit_code": process.returncode, "wait_confirmed": waited, "eof": eof,
                     "stdout_captured_bytes": len(output[0]), "stderr_captured_bytes": len(output[1]),
                     "overflow": overflow.is_set(), "read_error": read_error.is_set(),
-                    "prelookup": False, "explicit_builtin_import": True,
+                    "prelookup": False, "explicit_builtin_import": True, "input_kind": input_kind,
                     "original_signature_path_acceptance": False}, sort_keys=True))
     if failure or overflow.is_set() or read_error.is_set() or any(r.is_alive() for r in readers):
         raise RuntimeError(failure or "oracle stream cleanup not confirmed")
@@ -250,17 +256,38 @@ def prepare_cli(root):
 
 
 class OracleGateTest(unittest.TestCase):
+    def test_health_timeout_reports_kind_and_owned_eof_without_payload(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("builtins.print") as emit:
+            root = Path(tmp)
+            with self.assertRaisesRegex(RuntimeError, "process timeout"):
+                bounded_process([sys.executable, "-c", "import time;time.sleep(5)"],
+                                env=os.environ.copy(), cwd=root, timeout=0.03,
+                                diag_root=root, diag_kind="health", input_kind="unknown-fields")
+            summary = json.loads(emit.call_args.args[0].split("CUA_ORACLE_HEALTH_DIAG ")[1])
+            self.assertEqual(summary["input_kind"], "unknown-fields")
+            self.assertTrue(summary["wait_confirmed"])
+            self.assertTrue(summary["eof"])
+            self.assertEqual(summary["stdout_captured_bytes"], 0)
+            self.assertEqual(summary["stderr_captured_bytes"], 0)
+            self.assertIn("kill", summary["parent_ms"])
+        helper = (FIXTURES / "cua_health_summary.ps1").read_text(encoding="ascii")
+        self.assertIn("Test-CuaHealthReport -Output $bytes", helper)
+        self.assertIn("cua_fixture_utility.ps1", helper)
+
     def test_actor_utility_candidate_preserves_original_operations(self):
         source = (FIXTURES / "cua_cli_oracle_server.ps1").read_text(encoding="ascii")
         self.assertNotIn("Get-Command", source)
-        self.assertIn("Microsoft.PowerShell.Utility.psd1", source)
-        self.assertEqual(source.count("Import-Module -Name $manifest"), 1)
+        loader = (FIXTURES / "cua_fixture_utility.ps1").read_text(encoding="ascii")
+        self.assertIn("cua_fixture_utility.ps1", source)
+        self.assertNotIn("Get-Command", loader)
+        self.assertIn("Microsoft.PowerShell.Utility.psd1", loader)
+        self.assertEqual(loader.count("Import-Module -Name $manifest"), 1)
         self.assertIn("$utf8 = New-Object Text.UTF8Encoding($false, $true)", source)
         self.assertIn("New-Object IO.Pipes.NamedPipeServerStream", source)
         for name in ("New-Object", "ConvertFrom-Json", "ConvertTo-Json", "Start-Sleep"):
-            self.assertIn("'" + name + "'=", source)
-        self.assertNotIn("Set-ExecutionPolicy", source)
-        self.assertNotIn("$env:PSModulePath =", source)
+            self.assertIn("'" + name + "'=", loader)
+        self.assertNotIn("Set-ExecutionPolicy", loader)
+        self.assertNotIn("$env:PSModulePath =", loader)
 
     def test_signature_candidate_has_no_global_lookup_or_policy_change(self):
         source = (FIXTURES / "cua_oracle_signature.ps1").read_text(encoding="ascii")
@@ -666,20 +693,22 @@ class OfficialCliOracleTest(unittest.TestCase):
         self.assert_cli_cleanup(records)
         self.assertEqual(next(r["args"] for r in records if r["method"] == "call"), params)
         probe = Path(__file__).resolve().parents[1] / "skills/remote-access/scripts/remote_access_cua_probe.ps1"
-        source = probe.read_text(encoding="ascii")
-        start = source.index("    $utf8 = New-Object Text.UTF8Encoding($false, $true)")
-        end = source.index("    return 'ok'", start) + len("    return 'ok'")
-        # 只執行現有純驗證段；不呼叫會啟子程序的 Capture，絕不接 default pipe。
-        script = self.root / "summary.ps1"
-        script.write_text("$capture = [pscustomobject]@{Output=[Convert]::FromBase64String($env:ORACLE_HEALTH_BYTES)}\n"
-                          "$verdict = & { try {\n" + source[start:end] +
-                          "\n} catch { return 'invalid' } }\n[Console]::Out.Write([string]$verdict)\n", encoding="ascii")
-        for payload, verdict in ((out, b"ok"), (b'{"FAKE_TITLE_SENTINEL":"unknown"}', b"invalid")):
+        script = FIXTURES / "cua_health_summary.ps1"
+        for kind, payload, verdict in (("official-report", out, b"ok"),
+                                        ("unknown-fields", b'{"FAKE_TITLE_SENTINEL":"unknown"}', b"invalid"),
+                                        ("invalid-utf8", b"\xffFAKE_TITLE_SENTINEL", b"invalid")):
             self.assertLess(len(payload), 65536)
-            result = bounded_process([self.pwsh, "-NoProfile", "-NonInteractive", "-File", str(script)],
-                                     env={**self.env, "ORACLE_HEALTH_BYTES": base64.b64encode(payload).decode()}, cwd=self.root)
+            diag = self.root / ("health-" + kind)
+            diag.mkdir()
+            result = bounded_process([self.pwsh, "-NoProfile", "-NonInteractive", "-File", str(script),
+                                      "-Root", str(diag), "-Probe", str(probe), "-InputKind", kind],
+                                     env={**self.env, "ORACLE_HEALTH_BYTES": base64.b64encode(payload).decode()},
+                                     cwd=self.root, diag_root=diag, diag_kind="health", input_kind=kind)
             self.assertEqual(result, (0, verdict, b""))
-        self.assertFalse(any(p.suffix in (".out", ".err") for p in self.root.iterdir()))
+        for path in self.root.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(path.suffix, (".out", ".err"))
+                self.assertNotIn(b"FAKE_TITLE_SENTINEL", path.read_bytes())
 
 
 if __name__ == "__main__":

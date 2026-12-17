@@ -1,3 +1,43 @@
+function Test-CuaHealthReport {
+  param([byte[]]$Output)
+  try {
+    $utf8 = New-Object Text.UTF8Encoding($false, $true)
+    $raw = $utf8.GetString($Output)
+    if ($raw -cnotmatch '\A\s*\{') { return 'invalid' }
+    $report = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
+    $fields = @($report.PSObject.Properties.Name)
+    if ($fields.Count -notin @(5,6) -or @($fields | Where-Object { $_ -cnotin @('schema_version','platform','driver_version','overall','checks','build') }).Count) { return 'invalid' }
+    if ($fields -ccontains 'build') {
+      $build = $report.build
+      $names = @($build.PSObject.Properties.Name)
+      if ($build -isnot [PSCustomObject] -or $names.Count -ne 3 -or
+          @($names | Where-Object { $_ -cnotin @('version','git_sha','exe_sha256') }).Count -or
+          $build.version -isnot [string] -or $build.version -cne $report.driver_version -or
+          $build.git_sha -isnot [string] -or $build.git_sha -cnotmatch '\A(?:[0-9a-f]{7,64})?\z' -or
+          $build.exe_sha256 -isnot [string] -or $build.exe_sha256 -cnotmatch '\A(?:[0-9a-f]{64})?\z') { return 'invalid' }
+    }
+    if ($report.schema_version -isnot [string] -or $report.schema_version -cne '1' -or
+        $report.platform -isnot [string] -or $report.platform -cne 'win32' -or
+        $report.driver_version -isnot [string] -or $report.driver_version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
+        $report.overall -isnot [string] -or $report.overall -cne 'ok' -or $report.checks -isnot [array]) { return 'invalid' }
+    $required = @('binary_version','platform_supported','session_active')
+    $skipped = @('bundle_identity','tcc_accessibility','tcc_screen_recording','ax_capability','screen_capture_capability')
+    $seen = @()
+    foreach ($check in $report.checks) {
+      $names = @($check.PSObject.Properties.Name)
+      if (@($names | Where-Object { $_ -cnotin @('name','status','message','hint','data') }).Count -or
+          $check.name -isnot [string] -or $check.status -isnot [string] -or $check.message -isnot [string] -or
+          $seen -ccontains $check.name) { return 'invalid' }
+      $seen += $check.name
+      if ($required -ccontains $check.name) {
+        if ($check.status -cne 'pass') { return 'checks' }
+      } elseif ($skipped -cnotcontains $check.name -or $check.status -cne 'skip') { return 'invalid' }
+    }
+    if (@($required | Where-Object { $seen -cnotcontains $_ }).Count) { return 'checks' }
+    return 'ok'
+  } catch { return 'invalid' }
+}
+
 function Invoke-CuaHealth {
   param([string]$Executable, [int]$TimeoutMs = 10000, [int]$Limit = 65536)
   try {
@@ -68,39 +108,6 @@ public sealed class CuaHealthCapture {
     }
     $capture = [CuaHealthCapture]::Run($Executable, (Get-Location).Path, $TimeoutMs, $Limit)
     if ($capture.Status -ne 'captured') { return $capture.Status }
-    $utf8 = New-Object Text.UTF8Encoding($false, $true)
-    $raw = $utf8.GetString($capture.Output)
-    if ($raw -cnotmatch '\A\s*\{') { return 'invalid' }
-    $report = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
-    $fields = @($report.PSObject.Properties.Name)
-    if ($fields.Count -notin @(5,6) -or @($fields | Where-Object { $_ -cnotin @('schema_version','platform','driver_version','overall','checks','build') }).Count) { return 'invalid' }
-    if ($fields -ccontains 'build') {
-      $build = $report.build
-      $names = @($build.PSObject.Properties.Name)
-      if ($build -isnot [PSCustomObject] -or $names.Count -ne 3 -or
-          @($names | Where-Object { $_ -cnotin @('version','git_sha','exe_sha256') }).Count -or
-          $build.version -isnot [string] -or $build.version -cne $report.driver_version -or
-          $build.git_sha -isnot [string] -or $build.git_sha -cnotmatch '\A(?:[0-9a-f]{7,64})?\z' -or
-          $build.exe_sha256 -isnot [string] -or $build.exe_sha256 -cnotmatch '\A(?:[0-9a-f]{64})?\z') { return 'invalid' }
-    }
-    if ($report.schema_version -isnot [string] -or $report.schema_version -cne '1' -or
-        $report.platform -isnot [string] -or $report.platform -cne 'win32' -or
-        $report.driver_version -isnot [string] -or $report.driver_version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
-        $report.overall -isnot [string] -or $report.overall -cne 'ok' -or $report.checks -isnot [array]) { return 'invalid' }
-    $required = @('binary_version','platform_supported','session_active')
-    $skipped = @('bundle_identity','tcc_accessibility','tcc_screen_recording','ax_capability','screen_capture_capability')
-    $seen = @()
-    foreach ($check in $report.checks) {
-      $names = @($check.PSObject.Properties.Name)
-      if (@($names | Where-Object { $_ -cnotin @('name','status','message','hint','data') }).Count -or
-          $check.name -isnot [string] -or $check.status -isnot [string] -or $check.message -isnot [string] -or
-          $seen -ccontains $check.name) { return 'invalid' }
-      $seen += $check.name
-      if ($required -ccontains $check.name) {
-        if ($check.status -cne 'pass') { return 'checks' }
-      } elseif ($skipped -cnotcontains $check.name -or $check.status -cne 'skip') { return 'invalid' }
-    }
-    if (@($required | Where-Object { $seen -cnotcontains $_ }).Count) { return 'checks' }
-    return 'ok'
+    return (Test-CuaHealthReport -Output $capture.Output)
   } catch { return 'invalid' }
 }
