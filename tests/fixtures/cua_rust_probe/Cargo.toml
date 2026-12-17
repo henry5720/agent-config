@@ -1,0 +1,10 @@
+[package]
+name = "cua-rust-probe"
+version = "0.0.0"
+edition = "2021"
+resolver = "2"
+publish = false
+
+[dependencies]
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = { version = "=1.0.149", features = ["alloc", "unbounded_depth"] }

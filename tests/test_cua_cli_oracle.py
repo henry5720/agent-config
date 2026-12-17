@@ -569,6 +569,89 @@ class OfficialCliOracleTest(unittest.TestCase):
                 self.assertEqual([r["method"] for r in records], ["shutdown_if_pid"])
                 self.assertEqual(records[0]["args"], {"expected_pid": expected_pid})
 
+    @staticmethod
+    def owned_identity(process):
+        # 只從 caller 自己 Popen 保留的 Windows handle 取值，不信 fixture 自報。
+        import ctypes
+        from ctypes import wintypes
+        if process.poll() is not None:
+            raise RuntimeError("owned fixture already exited")
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        kernel.GetProcessTimes.restype = wintypes.BOOL
+        kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        kernel.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel.ProcessIdToSessionId.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        kernel.ProcessIdToSessionId.restype = wintypes.BOOL
+        handle = wintypes.HANDLE(int(process._handle))
+        times = [wintypes.FILETIME() for _ in range(4)]
+        session = wintypes.DWORD()
+        image = ctypes.create_unicode_buffer(32768)
+        size = wintypes.DWORD(len(image))
+        if not (kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times))
+                and kernel.QueryFullProcessImageNameW(handle, 0, image, ctypes.byref(size))
+                and kernel.ProcessIdToSessionId(process.pid, ctypes.byref(session))):
+            raise RuntimeError("owned fixture identity unavailable")
+        created = (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+        return [str(process.pid), str(session.value), str(created), image.value]
+
+    def rust_executable(self):
+        value = os.environ.get("CUA_RUST_PROOF_EXE")
+        if not value:
+            self.skipTest("Rust proof 未在此 step 明確編譯；不是 production consumer")
+        path = Path(value)
+        self.assertTrue(path.is_absolute() and path.is_file())
+        return str(path)
+
+    def test_rust_minimal_codec_against_same_official_samples(self):
+        rust = self.rust_executable()
+        for value, golden in (({"z": 2, "a": 1}, b'{\n  "a": 1,\n  "z": 2\n}\n'),
+                              ({"value": 1e-7}, b'{\n  "value": 1e-7\n}\n'),
+                              ({"unicode": "中文😀"}, '{\n  "unicode": "中文😀"\n}\n'.encode())):
+            with self.subTest(value=value):
+                if (self.root / "case.json").exists():
+                    self.root = self.base / secrets.token_hex(8)
+                    self.root.mkdir()
+                self.start_server({"wire_result": {"ok": True, "result": {"structuredContent": value}}})
+                official = self.call()
+                self.assertEqual(official, (0, golden, b""))
+                proof = subprocess.run([rust, "codec"], input=json.dumps(value, ensure_ascii=False).encode(),
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20,
+                                       env=self.env, cwd=self.root)
+                self.assertEqual((proof.returncode, proof.stdout, proof.stderr), official)
+                self.assert_cli_cleanup(self.records())
+
+    def test_rust_actual_handle_owned_peer_and_zero_send_mismatch(self):
+        rust = self.rust_executable()
+        for mode in ("owned", "foreign-peer", "stale-creation"):
+            with self.subTest(mode=mode):
+                if (self.root / "case.json").exists():
+                    self.root = self.base / secrets.token_hex(8)
+                    self.root.mkdir()
+                self.start_server({})
+                foreign = None
+                try:
+                    owner = self.server
+                    if mode == "foreign-peer":
+                        foreign = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(20)"],
+                                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                                   stderr=subprocess.DEVNULL, env=self.env)
+                        owner = foreign
+                    identity = self.owned_identity(owner)
+                    if mode == "stale-creation":
+                        identity[2] = str(int(identity[2]) + 1)
+                    result = bounded_process([rust, "peer", self.endpoint, *identity], env=self.env, cwd=self.root)
+                    expected = (0, b"verified-request-completed\n", b"") if mode == "owned" else (
+                        65, b"", b"peer-mismatch\n" if mode == "foreign-peer" else b"identity-mismatch\n")
+                    self.assertEqual(result, expected)
+                    records = self.records()
+                    self.assertEqual([r["method"] for r in records], ["metadata"] if mode == "owned" else [])
+                finally:
+                    if foreign is not None:
+                        if foreign.poll() is None:
+                            foreign.kill()
+                        foreign.wait(timeout=3)
+
     def test_health_raw_bytes_then_existing_memory_summary(self):
         report = {"schema_version": "1", "platform": "win32", "driver_version": "0.73.7", "overall": "ok",
                   "build": {"version": "0.73.7", "git_sha": "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9", "exe_sha256": "a" * 64},

@@ -59,5 +59,19 @@ jobs:
         env:
           CUA_CLI_ORACLE: '1'
         run: |
+          cargo --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustc --version --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CARGO_HOME = Join-Path $env:RUNNER_TEMP 'cua-rust-probe-cargo'
+          $target = Join-Path $env:RUNNER_TEMP 'cua-rust-probe-target'
+          $metadata = Join-Path $env:RUNNER_TEMP 'cua-rust-probe-metadata.json'
+          cargo build --locked --manifest-path tests/fixtures/cua_rust_probe/Cargo.toml --release --target x86_64-pc-windows-msvc --target-dir $target
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo metadata --locked --manifest-path tests/fixtures/cua_rust_probe/Cargo.toml --format-version 1 > $metadata
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project python -B tests/fixtures/cua_rust_probe/check_metadata.py $metadata
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CUA_RUST_PROOF_EXE = Join-Path $target 'x86_64-pc-windows-msvc/release/cua-rust-probe.exe'
           uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_cua_cli_oracle.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
