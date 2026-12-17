@@ -259,6 +259,7 @@ class OfficialCliOracleTest(unittest.TestCase):
         self.endpoint = "\\\\.\\pipe\\" + self.pipe
         path = self.root / "case.json"
         path.write_text(json.dumps(case, ensure_ascii=False), encoding="utf-8")
+        self.server_started_ns = time.time_ns()
         self.server = subprocess.Popen([self.pwsh, "-NoProfile", "-NonInteractive", "-File",
                                         str(FIXTURES / "cua_cli_oracle_server.ps1"), "-Pipe", self.pipe,
                                         "-Root", str(self.root), "-CaseFile", str(path)],
@@ -299,11 +300,13 @@ class OfficialCliOracleTest(unittest.TestCase):
         code = self.server.returncode
         eof = self.capture.finish()
         stages = {name: (self.server_root / ("diag-" + name)).exists() for name in
-                  ("entry", "case-read", "process-known", "pipe-enter", "pipe-created", "accepted", "request", "exiting")}
+                  ("entry", "case-read", "process-opened", "records-ready", "process-known", "pipe-enter", "pipe-created", "accepted", "request", "exiting")}
+        stage_ms = {name: (self.server_root.joinpath("diag-" + name).stat().st_mtime_ns - self.server_started_ns) // 1000000
+                    for name, exists in stages.items() if exists}
         print("CUA_ORACLE_FIXTURE_DIAG " + json.dumps({
             "reason": self.startup_failure or "ready", "pid": pid, "exit_before_cleanup": before,
             "exit_after_cleanup": code, "pid_file": (self.server_root / "pid").exists(),
-            "ready_file": (self.server_root / "ready").exists(), "stages": stages,
+            "ready_file": (self.server_root / "ready").exists(), "stages": stages, "stage_ms": stage_ms,
             "stdout_bytes": self.capture.counts[0], "stderr_bytes": self.capture.counts[1],
             "stderr_classes": self.capture.classification(), "overflow": self.capture.overflow.is_set(),
             "read_error": self.capture.error.is_set(), "eof": eof, "forced": forced}, sort_keys=True))

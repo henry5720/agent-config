@@ -3,25 +3,27 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($Pipe -cnotmatch '\Acua-cli-oracle-[0-9a-f]{24}\z') { exit 2 }
 $utf8 = New-Object Text.UTF8Encoding($false, $true)
-function Mark([string]$Stage) { [IO.File]::WriteAllText((Join-Path $Root ('diag-' + $Stage)), '1', $utf8) }
+function Mark([string]$Stage) { [IO.File]::WriteAllText([IO.Path]::Combine($Root, ('diag-' + $Stage)), '1', $utf8) }
 Mark 'entry'
 $case = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($CaseFile, $utf8))
 Mark 'case-read'
 $self = [Diagnostics.Process]::GetCurrentProcess()
+Mark 'process-opened'
 $records = New-Object 'Collections.Generic.List[object]'
+Mark 'records-ready'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $done = $false
-[IO.File]::WriteAllText((Join-Path $Root 'pid'), [string]$self.Id, $utf8)
+[IO.File]::WriteAllText([IO.Path]::Combine($Root, 'pid'), [string]$self.Id, $utf8)
 Mark 'process-known'
 try {
-  while (-not $done -and $clock.ElapsedMilliseconds -lt 20000 -and -not (Test-Path -LiteralPath (Join-Path $Root 'stop'))) {
+  while (-not $done -and $clock.ElapsedMilliseconds -lt 20000 -and -not [IO.File]::Exists([IO.Path]::Combine($Root, 'stop'))) {
     Mark 'pipe-enter'
     $server = New-Object IO.Pipes.NamedPipeServerStream($Pipe, [IO.Pipes.PipeDirection]::InOut, 1, [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous)
     Mark 'pipe-created'
     try {
-      if (-not (Test-Path -LiteralPath (Join-Path $Root 'ready'))) { [IO.File]::WriteAllText((Join-Path $Root 'ready'), 'ready', $utf8) }
+      if (-not [IO.File]::Exists([IO.Path]::Combine($Root, 'ready'))) { [IO.File]::WriteAllText([IO.Path]::Combine($Root, 'ready'), 'ready', $utf8) }
       $connect = $server.WaitForConnectionAsync()
-      while (-not $connect.IsCompleted -and $clock.ElapsedMilliseconds -lt 20000 -and -not (Test-Path -LiteralPath (Join-Path $Root 'stop'))) { Start-Sleep -Milliseconds 10 }
+      while (-not $connect.IsCompleted -and $clock.ElapsedMilliseconds -lt 20000 -and -not [IO.File]::Exists([IO.Path]::Combine($Root, 'stop'))) { Start-Sleep -Milliseconds 10 }
       if (-not $connect.IsCompleted) { break }
       $null = $connect.GetAwaiter().GetResult()
       Mark 'accepted'
@@ -29,7 +31,7 @@ try {
       try {
         while (-not $done -and $clock.ElapsedMilliseconds -lt 20000) {
           $read = $reader.ReadLineAsync()
-          while (-not $read.IsCompleted -and $clock.ElapsedMilliseconds -lt 20000 -and -not (Test-Path -LiteralPath (Join-Path $Root 'stop'))) { Start-Sleep -Milliseconds 10 }
+          while (-not $read.IsCompleted -and $clock.ElapsedMilliseconds -lt 20000 -and -not [IO.File]::Exists([IO.Path]::Combine($Root, 'stop'))) { Start-Sleep -Milliseconds 10 }
           if (-not $read.IsCompleted) { break }
           $line = $read.GetAwaiter().GetResult()
           if ($null -eq $line) { break }
@@ -76,5 +78,5 @@ try {
   }
 } finally {
   Mark 'exiting'
-  [IO.File]::WriteAllText((Join-Path $Root 'records.json'), (ConvertTo-Json -InputObject @($records.ToArray()) -Depth 40 -Compress), $utf8)
+  [IO.File]::WriteAllText([IO.Path]::Combine($Root, 'records.json'), (ConvertTo-Json -InputObject @($records.ToArray()) -Depth 40 -Compress), $utf8)
 }
