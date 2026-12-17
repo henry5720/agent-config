@@ -1831,6 +1831,19 @@ class CuaTest(ServeFixture):
         self.assertIn("missing-driver", scripts)
         self.assertLess(runner.index("$Mode -eq 'serve'"), runner.index("missing-driver"))
 
+    def test_literal_local_alias_still_uses_ssh_in_both_entries(self):
+        config = Path(self.env["HOME"]) / ".ssh" / "config"
+        config.write_text(config.read_text().replace("Host box\n", "Host box local\n"))
+        device = RA_SCRIPTS.parents[1] / "device-access" / "scripts" / "device-access"
+        for entry in (ENTRY, device):
+            with self.subTest(entry=entry.name):
+                code, out = self.run_cli([sys.executable, str(entry), "up", "cua", "local"])
+                self.assertEqual(code, 0, out)
+                self.assertIn(" local ", (self.base / "local" / "calls").read_text())
+                self.assertIn("cua local\n", self.recorded())
+                code, out = self.run_cli([sys.executable, str(entry), "down", "cua", "local"])
+                self.assertEqual(code, 0, out)
+
     def test_daemon_started_by_someone_else_is_borrowed_and_left_running(self):
         (self.state / "daemon").write_text("foreign")
         self.assertIn("不是這支起的", self.up())

@@ -37,7 +37,9 @@ description: 裝置操作：選定要操作哪台與哪個服務，列本機／S
 
 讀 `windows-access` 的 [cua.md](../windows-access/cua.md)，用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP，也沒有在此新增 CUA MCP／背景 daemon。
 
-**原生 local CUA transport 尚未提供。** 不把 local:true 套進 CUA CLI、不靠猜 hostname 補 SSH alias，不因 CUA 不可用自動改 Windows-MCP。一般權限 Herdr／登入桌面 session 與 Driver 行為另驗；locator／版本能讀不等於 serve／call／背景 GUI 已驗。
+CUA CLI 用 `cua --local` 取代 SSH host 的位置，不使用 MCP 的 `local:true`。兩個入口共用同一份 `services.yaml`：只有 `services.cua.local_windows: true` 許可本機分支，缺省拒絕，`hosts` override 與其他服務的 proxy 不授權它；欄位與限制看 [public example](../remote-access/services.example.yaml)。真的 SSH alias `local` 仍是遠端，不能與 `--local` 同填。
+
+**原生 local owned transport 尚未完成。** 目前命令只完成選路與許可檢查，Windows 也會停止；`devices` 的 `configured-not-probed`／`transport_status: not-implemented` 不是 ready，不得依此啟服務或改走 SSH localhost／Windows-MCP。一般權限 Herdr／登入桌面 session 與 Driver 行為另驗；locator／版本可讀不能代替 serve／call／GUI 驗收。
 
 ## 舊入口
 

@@ -11,7 +11,7 @@
 | 舊命令 | remote-access 仍可用 | 僅舊入口保留唯一 host 可省略與 WSL hostname shortcut |
 | 配置／state／key／task | 沒有搬家 | 沿用既有私人 services.yaml 與連線記錄 |
 | SSH／Funnel／quick tunnel | 留在 remote-access | 不把非裝置連線命令整包改名 |
-| CUA | 保留既有 CLI／SSH／SFTP／Herdr 委派 | 沒有變 MCP；原生 local transport 仍未支援 |
+| CUA | 既有 remote CLI 不變；`--local` 讀同一份配置的專用許可 | 沒有變 MCP；native owned transport 尚未完成，配置有效也不代表 ready |
 
 ## 更新順序與確認點
 
@@ -26,6 +26,8 @@
 SSH config／Include 是 SSH alias 的來源，無需再寫一份 host／IP／user registry。相對 Include 以使用者的 `~/.ssh` 為準，依 [OpenSSH Include 契約](https://man.openbsd.org/ssh_config#Include) 展開；無法靜態求值的 token／條件只標示候選，不跑 Match exec。
 
 HTTP、本機 stdio、Herdr 仍沿用各自配置；不強造 SSH alias，也不因 HostName 相同就把不同連線宣稱為同一裝置。離線名錄的 configured／recorded 狀態不代表連得上、登入桌面可用或允許起服務。
+
+CUA 本機與 Windows-MCP 本機共用「明確選這台、服務許可各自檢查」的規則，不共用 transport 設定；任一服務的本機許可不會授權另一個。CUA 的 base opt-in 格式及現階段未完成界線直接看 public example，不新增裝置 registry 或另一份私人配置。
 
 ## 驗收界線
 

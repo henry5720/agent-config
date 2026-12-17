@@ -340,7 +340,11 @@ def ps_state(host):
 
 
 def main(argv, prog):
+    if "--local" in argv:
+        from remote_access_cua_local import main as local_cua
+        return local_cua(argv, prog)
     parser = argparse.ArgumentParser(prog=prog, description="在那台呼叫一個 Cua tool，JSON 印在 stdout；失敗時訊息在 stderr、exit 1。")
+    parser.add_argument("--local", action="store_true", help="call cua --local <tool>：取代 SSH host；須 cua.local_windows:true（owned transport 尚未完成）")
     parser.add_argument("service", help="services.yaml 裡 mode 是 herdr 的服務（現在只有 cua）")
     parser.add_argument("host", help="ssh config 的 Host，要先 up")
     parser.add_argument("tool", help="Cua 的 tool 名稱，例如 list_windows、get_window_state、click")
