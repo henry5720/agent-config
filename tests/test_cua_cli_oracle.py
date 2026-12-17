@@ -22,8 +22,12 @@ ASSET_SIZE = 33202254
 ASSET_SHA = "6c631eabe1504c613d16567a2df245c441a7f37f11ca7818416e5085f9b2d8c3"
 OPT_IN = os.environ.get("CUA_CLI_ORACLE") == "1"
 PREFIX = "cua-cli-oracle-"
-SIGNATURE_STAGES = ("entry", "lookup-enter", "lookup-returned", "verify-enter", "verify-returned",
+SIGNATURE_STAGES = ("entry", "home-check-enter", "home-check-valid", "manifest-check-enter", "manifest-check-valid",
+                    "search-check-enter", "search-check-returned", "import-enter", "import-returned",
+                    "source-check-enter", "source-check-valid", "source-rejected", "verify-enter", "verify-returned",
                     "signature-valid", "signature-rejected", "signer-enter", "signer-valid", "signer-rejected", "helper-error")
+SIGNATURE_FLAGS = ("pshome-matches-shell", "manifest-exists", "fixed-path-no-reparse", "manifest-readable",
+                   "builtin-search-listed", "command-source-valid")
 ACTOR_STAGES = ("entry", "encoding-enter", "encoding-returned", "case-read-enter", "case-read", "process-opened",
                 "records-ready", "process-known", "stop-check-enter", "stop-check-returned", "stop-observed",
                 "pipe-enter", "pipe-created", "ready", "accepted", "request", "loop-budget-expired", "exiting")
@@ -46,7 +50,7 @@ def safe_marker(root, name):
         return ""
 
 
-def stage_summary(root, stages):
+def stage_summary(root, stages, flags=()):
     def ticks(name):
         value = safe_marker(root, name)
         return int(value) if value.isascii() and value.isdigit() and len(value) <= 20 else None
@@ -56,8 +60,10 @@ def stage_summary(root, stages):
     relative = lambda values: {s: (v - origin) // 10000 for s, v in values.items() if v is not None and origin is not None}
     version = safe_marker(root, "ps-version")
     version = version if version and all(c in "0123456789." for c in version) else "unavailable"
+    values = {s: safe_marker(root, "flag-" + s) for s in flags}
     return {"stages": {s: v is not None for s, v in child.items()}, "stage_ms": relative(child),
-            "parent_ms": relative(parent), "ps_version": version}
+            "parent_ms": relative(parent), "ps_version": version,
+            "flags": {s: v == "true" if v in ("true", "false") else None for s, v in values.items()}}
 
 
 def runner_summary():
@@ -191,11 +197,12 @@ def bounded_process(argv, *, env, cwd, timeout=20, diag_root=None):
                 if eof:
                     mark_parent(diag_root, "streams-finished")
                 print("CUA_ORACLE_SIGNATURE_DIAG " + json.dumps({
-                    **stage_summary(diag_root, SIGNATURE_STAGES), "reason": failure or "returned",
+                    **stage_summary(diag_root, SIGNATURE_STAGES, SIGNATURE_FLAGS), "reason": failure or "returned",
                     "exit_code": process.returncode, "wait_confirmed": waited, "eof": eof,
                     "stdout_captured_bytes": len(output[0]), "stderr_captured_bytes": len(output[1]),
                     "overflow": overflow.is_set(), "read_error": read_error.is_set(),
-                    "prelookup": True, "original_signature_path_acceptance": False}, sort_keys=True))
+                    "prelookup": False, "explicit_builtin_import": True,
+                    "original_signature_path_acceptance": False}, sort_keys=True))
     if failure or overflow.is_set() or read_error.is_set() or any(r.is_alive() for r in readers):
         raise RuntimeError(failure or "oracle stream cleanup not confirmed")
     return process.returncode, bytes(output[0]), bytes(output[1])
@@ -238,6 +245,16 @@ def prepare_cli(root):
 
 
 class OracleGateTest(unittest.TestCase):
+    def test_signature_candidate_has_no_global_lookup_or_policy_change(self):
+        source = (FIXTURES / "cua_oracle_signature.ps1").read_text(encoding="ascii")
+        self.assertNotIn("Get-Command", source)
+        self.assertIn("Import-Module -Name $manifest -PassThru -ErrorAction Stop", source)
+        self.assertIn("Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath", source)
+        self.assertNotIn("Set-ExecutionPolicy", source)
+        self.assertNotIn("$env:PSModulePath =", source)
+        self.assertIn("$signature.Status -ne 'Valid'", source)
+        self.assertIn("$signer -cne 'Cua AI, Inc.'", source)
+
     def test_diagnostic_timeout_keeps_safe_stages_and_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp, patch("builtins.print") as emit:
             root = Path(tmp)
@@ -303,7 +320,7 @@ class OfficialCliOracleTest(unittest.TestCase):
         cls.exe = prepare_cli(cls.base)
         signature_diag = cls.base / "signature-diag"
         signature_diag.mkdir()
-        # 單次定位實驗提前 Get-Command；即使綠也不代替原始 autoload 路徑驗收。
+        # 測試候選只匯入該 shell 固定內建 manifest；不宣稱原始自動搜尋已修。
         code, out, err = bounded_process([cls.pwsh, "-NoProfile", "-NonInteractive", "-File",
                                          str(FIXTURES / "cua_oracle_signature.ps1"), "-Executable", str(cls.exe),
                                          "-DiagRoot", str(signature_diag)],
