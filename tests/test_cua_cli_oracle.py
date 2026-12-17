@@ -1,0 +1,383 @@
+"""僅 PR198 hosted Windows opt-in：固定簽章 CLI 對 fake pipe；日常 suite 不下載。"""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+import urllib.request
+import zipfile
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+ASSET = "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.73.7/cua-driver-rs-0.73.7-windows-x86_64-binary.zip"
+ASSET_SIZE = 33202254
+ASSET_SHA = "6c631eabe1504c613d16567a2df245c441a7f37f11ca7818416e5085f9b2d8c3"
+OPT_IN = os.environ.get("CUA_CLI_ORACLE") == "1"
+PREFIX = "cua-cli-oracle-"
+
+
+def require_hosted():
+    if not (os.environ.get("CUA_CLI_ORACLE") == "1" and sys.platform == "win32"
+            and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.environ.get("RUNNER_ARCH") == "X64"
+            and os.environ.get("GITHUB_REF", "").startswith("refs/pull/198/")):
+        raise RuntimeError("oracle 僅允許 PR198 GitHub-hosted Windows X64")
+
+
+def scoped_env(root):
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "PROCESSOR_ARCHITECTURE") if k in os.environ}
+    for name in ("home", "temp", "roaming", "local"):
+        (root / name).mkdir(exist_ok=True)
+    env.update(HOME=str(root / "home"), USERPROFILE=str(root / "home"), APPDATA=str(root / "roaming"),
+               LOCALAPPDATA=str(root / "local"), TEMP=str(root / "temp"), TMP=str(root / "temp"),
+               DO_NOT_TRACK="1", CUA_DRIVER_RS_TELEMETRY_ENABLED="0")
+    return env
+
+
+def bounded_process(argv, *, env, cwd, timeout=20):
+    """單一 owned process；個別 CUA child marker 阻止 finite CLI 再包一層。"""
+    process = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False)
+    output = [bytearray(), bytearray()]
+    overflow = threading.Event()
+    read_error = threading.Event()
+
+    def drain(index, stream):
+        try:
+            while True:
+                chunk = os.read(stream.fileno(), 4096)
+                if not chunk:
+                    return
+                if len(output[index]) + len(chunk) > 1024 * 1024:
+                    overflow.set()
+                else:
+                    output[index].extend(chunk)
+        except OSError:
+            read_error.set()
+        finally:
+            stream.close()
+
+    readers = [threading.Thread(target=drain, args=(i, stream), daemon=True)
+               for i, stream in enumerate((process.stdout, process.stderr))]
+    for reader in readers:
+        reader.start()
+    end = time.monotonic() + timeout
+    failure = None
+    try:
+        while process.poll() is None:
+            if overflow.is_set():
+                failure = "oracle output limit"
+                break
+            if time.monotonic() >= end:
+                failure = "oracle process timeout"
+                break
+            time.sleep(0.01)
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=3)
+        for reader in readers:
+            reader.join(timeout=3)
+    if failure or overflow.is_set() or read_error.is_set() or any(r.is_alive() for r in readers):
+        raise RuntimeError(failure or "oracle stream cleanup not confirmed")
+    return process.returncode, bytes(output[0]), bytes(output[1])
+
+
+def prepare_cli(root):
+    require_hosted()
+    archive = root / "asset.zip"
+    digest = hashlib.sha256()
+    size = 0
+    end = time.monotonic() + 120
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(ASSET, timeout=30) as response, archive.open("wb") as output:
+        while True:
+            if time.monotonic() >= end:
+                raise RuntimeError("oracle asset timeout")
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > 64 * 1024 * 1024:
+                raise RuntimeError("oracle archive size limit")
+            digest.update(chunk)
+            output.write(chunk)
+    if size != ASSET_SIZE or digest.hexdigest() != ASSET_SHA:
+        raise RuntimeError("oracle fixed archive verification failed")
+    exe = root / "cua-driver.exe"
+    with zipfile.ZipFile(archive) as package:
+        matches = [i for i in package.infolist() if PurePosixPath(i.filename.replace("\\", "/")).name == "cua-driver.exe" and not i.is_dir()]
+        if len(matches) != 1 or matches[0].file_size > 128 * 1024 * 1024:
+            raise RuntimeError("oracle executable inventory rejected")
+        total = 0
+        with package.open(matches[0]) as source, exe.open("wb") as output:
+            while chunk := source.read(1024 * 1024):
+                total += len(chunk)
+                if total > 128 * 1024 * 1024:
+                    raise RuntimeError("oracle executable limit")
+                output.write(chunk)
+    return exe
+
+
+class OracleGateTest(unittest.TestCase):
+    def test_default_service_and_unbound_stop_fail_before_process(self):
+        prefix = "\\\\.\\pipe\\" + PREFIX
+        cases = [["serve"], ["call", "fixture", "{}"],
+                 ["call", "fixture", "{}", "--socket", "\\\\.\\pipe\\cua-driver"],
+                 ["stop", "--socket", prefix + "a" * 24],
+                 ["call", "fixture", "{}", "--socket", prefix + "x" * 24]]
+        with patch.object(subprocess, "Popen", side_effect=AssertionError("不可啟動")):
+            for args in cases:
+                with self.subTest(args=args), self.assertRaises(RuntimeError):
+                    OfficialCliOracleTest.invoke(args)
+
+    def test_non_hosted_supply_fails_before_network(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}), \
+                patch.object(urllib.request, "build_opener", side_effect=AssertionError("不可下載")):
+            with self.assertRaisesRegex(RuntimeError, "GitHub-hosted"):
+                prepare_cli(Path(root))
+
+
+@unittest.skipUnless(OPT_IN, "官方 binary oracle 僅 PR198 hosted Windows 明確 opt-in")
+class OfficialCliOracleTest(unittest.TestCase):
+    # 證據只涵蓋 inner CLI；不涵蓋外層 wrapper 的退出碼轉換、取消或回收。
+    @classmethod
+    def setUpClass(cls):
+        require_hosted()
+        cls.tmp = tempfile.TemporaryDirectory(prefix="cua-official-oracle-")
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.base = Path(cls.tmp.name)
+        cls.pwsh = shutil.which(os.environ.get("TEST_POWERSHELL") or "pwsh")
+        if not cls.pwsh:
+            raise RuntimeError("oracle requires selected PowerShell")
+        cls.env = scoped_env(cls.base)
+        cls.exe = prepare_cli(cls.base)
+        code, out, err = bounded_process([cls.pwsh, "-NoProfile", "-NonInteractive", "-File",
+                                         str(FIXTURES / "cua_oracle_signature.ps1"), "-Executable", str(cls.exe)],
+                                        env=cls.env, cwd=cls.base, timeout=40)
+        if (code, out, err) != (0, b"signature-valid-cua-ai", b""):
+            raise RuntimeError("oracle Authenticode/signer rejected; executable not run")
+        code, out, err = cls.invoke(["--version"])
+        if (code, out, err) != (0, b"cua-driver 0.73.7\n", b""):
+            raise RuntimeError("oracle fixed executable version rejected")
+        digest = hashlib.sha256()
+        with cls.exe.open("rb") as source:
+            while chunk := source.read(1024 * 1024):
+                digest.update(chunk)
+        print("CUA_ORACLE_EXE_SHA256=" + digest.hexdigest())
+
+    @classmethod
+    def invoke(cls, args):
+        if args != ["--version"]:
+            if not args or args[0] not in ("call", "stop") or args.count("--socket") != 1:
+                raise RuntimeError("oracle command not allowed")
+            pipe = args[args.index("--socket") + 1]
+            prefix = "\\\\.\\pipe\\" + PREFIX
+            suffix = pipe[len(prefix):]
+            if not pipe.startswith(prefix) or len(suffix) != 24 or any(c not in "0123456789abcdef" for c in suffix):
+                raise RuntimeError("oracle refuses default or non-fixture endpoint")
+            if args[0] == "stop" and "--expected-pid" not in args:
+                raise RuntimeError("oracle stop must be pid-bound")
+        env = {**cls.env, "CUA_DRIVER_CLI_TELEMETRY_CHILD": "1"}
+        return bounded_process([str(cls.exe), *args], env=env, cwd=cls.base)
+
+    def setUp(self):
+        self.root = self.base / secrets.token_hex(8)
+        self.root.mkdir()
+        self.server = None
+        self.addCleanup(self.cleanup_server)
+
+    def start_server(self, case):
+        self.cleanup_server()
+        self.server_root = self.root
+        self.pipe = PREFIX + secrets.token_hex(12)
+        self.endpoint = "\\\\.\\pipe\\" + self.pipe
+        path = self.root / "case.json"
+        path.write_text(json.dumps(case, ensure_ascii=False), encoding="utf-8")
+        self.server = subprocess.Popen([self.pwsh, "-NoProfile", "-NonInteractive", "-File",
+                                        str(FIXTURES / "cua_cli_oracle_server.ps1"), "-Pipe", self.pipe,
+                                        "-Root", str(self.root), "-CaseFile", str(path)],
+                                       env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        end = time.monotonic() + 10
+        while not (self.root / "ready").exists():
+            if self.server.poll() is not None or time.monotonic() >= end:
+                raise RuntimeError("oracle fake pipe did not become ready")
+            time.sleep(0.01)
+        self.pid = int((self.root / "pid").read_text(encoding="utf-8"))
+        self.assertEqual(self.pid, self.server.pid)
+
+    def cleanup_server(self):
+        if self.server is None:
+            return
+        (self.server_root / "stop").write_text("stop", encoding="ascii")
+        forced = False
+        try:
+            out, err = self.server.communicate(timeout=3)
+        except subprocess.TimeoutExpired:
+            forced = True
+            self.server.kill()
+            out, err = self.server.communicate(timeout=3)
+        code = self.server.returncode
+        self.server = None
+        self.assertFalse(forced, "fake server 已按 owned handle 回收，但未正常結束")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, b"")
+        self.assertEqual(err, b"")
+
+    def records(self):
+        self.cleanup_server()
+        return json.loads((self.root / "records.json").read_text(encoding="utf-8"))
+
+    def call(self, params=None, tool="fixture", screenshot=None):
+        args = ["call", tool, json.dumps(params or {}, ensure_ascii=False), "--socket", self.endpoint]
+        if screenshot is not None:
+            args += ["--screenshot-out-file", str(screenshot)]
+        return self.invoke(args)
+
+    def assert_cli_cleanup(self, records, named=False):
+        sdk = [r for r in records if r["method"] == "session_end" and r.get("session_id", "").startswith("sdk-")]
+        cli = [r for r in records if r["method"] == "session_end" and r.get("session_id", "").startswith("cli-")]
+        self.assertEqual(len(sdk), 1)
+        self.assertEqual(len(cli), 0 if named else 1)
+        calls = [r for r in records if r["method"] == "call"]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len([r for r in records if r["method"] == "metadata"]), 1)
+        call = calls[0]
+        self.assertLess(records.index(sdk[0]), records.index(call))
+        if cli:
+            self.assertLess(records.index(call), records.index(cli[0]))
+        self.assertEqual(call["client_kind"], "cli")
+        self.assertEqual(call["observation_origin"], "direct")
+        if named:
+            self.assertEqual(call["session_id"], "cli-explicit")
+        else:
+            self.assertEqual(cli[0]["session_id"], call["session_id"])
+
+    def test_stdout_stderr_exit_png_exact_bytes(self):
+        cases = json.loads((FIXTURES / "cua_cli_contract_0737.json").read_text(encoding="utf-8"))["cases"]
+        for case in [c for c in cases if "wire_result" in c]:
+            with self.subTest(case=case["name"]):
+                if (self.root / "case.json").exists():
+                    self.root = self.base / secrets.token_hex(8)
+                    self.root.mkdir()
+                self.start_server(case)
+                shot = self.root / "shot.png" if case.get("screenshot_requested") else None
+                result = self.call(screenshot=shot)
+                self.assertEqual(result, (case["exit"], case["stdout_utf8"].encode(), case["stderr_utf8"].encode()))
+                if shot is not None:
+                    self.assertEqual(shot.read_bytes(), bytes.fromhex(case["png_hex"]))
+                self.assert_cli_cleanup(self.records())
+
+    def test_page_float_unicode_and_inline_image_exact_bytes(self):
+        cases = [
+            ("page", {"action": "get_text"}, {"structuredContent": {"source": "ax"}, "content": [{"type": "text", "text": "Page body"}]},
+             b'{\n  "source": "ax"\n}\nPage body\n'),
+            ("fixture", {}, {"structuredContent": {"value": 1e-7}}, b'{\n  "value": 1e-7\n}\n'),
+            ("fixture", {}, {"structuredContent": {"unicode": "中文😀"}}, '{\n  "unicode": "中文😀"\n}\n'.encode()),
+            ("fixture", {}, {"structuredContent": {"snapshot_id": "s1"}, "content": [{"type": "image", "data": "QUJD", "mimeType": "image/png"}]},
+             b'{\n  "screenshot_mime_type": "image/png",\n  "screenshot_png_b64": "QUJD",\n  "snapshot_id": "s1"\n}\n'),
+        ]
+        for tool, params, response, expected in cases:
+            with self.subTest(tool=tool, expected=expected):
+                if (self.root / "case.json").exists():
+                    self.root = self.base / secrets.token_hex(8)
+                    self.root.mkdir()
+                self.start_server({"wire_result": {"ok": True, "result": response}})
+                self.assertEqual(self.call(params, tool), (0, expected, b""))
+                self.assert_cli_cleanup(self.records())
+
+    def test_permission_refusal_does_not_retry(self):
+        self.start_server({"permissions_pending": True, "wire_result": {"ok": False, "error": "permissions_pending", "exit_code": 75}})
+        self.assertEqual(self.call(), (75, b"", b"permissions_pending\n"))
+        self.assert_cli_cleanup(self.records())
+
+    def test_named_default_and_reserved_args(self):
+        for params, named in (({"session": "fixture-task"}, True), ({"session": "default"}, False),
+                              ({"_session_id": "forged", "_approval": "forged", "value": "safe"}, False)):
+            with self.subTest(named=named, params=params):
+                if (self.root / "case.json").exists():
+                    self.root = self.base / secrets.token_hex(8)
+                    self.root.mkdir()
+                self.start_server({"named_session": named, "wire_result": {"ok": True, "result": {"content": [{"type": "text", "text": "done"}]}}})
+                self.assertEqual(self.call(params), (0, b"done\n", b""))
+                records = self.records()
+                self.assert_cli_cleanup(records, named)
+                actual = next(r["args"] for r in records if r["method"] == "call")
+                self.assertEqual(actual, {k: v for k, v in params.items() if not k.startswith("_")})
+
+    def test_incompatible_metadata_blocks_call_exact_error(self):
+        for field, label, version in (("contract_version", "contract", "0.9.0"),
+                                      ("tools_list_schema_version", "tools-list schema", "1"),
+                                      ("capability_version", "capability", "1"),
+                                      ("mcp_protocol_version", "MCP protocol", "2025-06-18")):
+            with self.subTest(field=field):
+                if (self.root / "case.json").exists():
+                    self.root = self.base / secrets.token_hex(8)
+                    self.root.mkdir()
+                self.start_server({"bad_field": field})
+                result = self.call()
+                expected = f"Cua Driver daemon on {self.endpoint} is incompatible: invalid daemon response: incompatible daemon: {label} version fixture-incompatible does not match SDK {version}\n".encode()
+                self.assertEqual(result, (1, b"", expected))
+                self.assertEqual([r["method"] for r in self.records()], ["metadata", "session_end"])
+
+    def test_pid_bound_stop_success_and_mismatch(self):
+        for mismatch in (False, True):
+            with self.subTest(mismatch=mismatch):
+                if (self.root / "case.json").exists():
+                    self.root = self.base / secrets.token_hex(8)
+                    self.root.mkdir()
+                self.start_server({})
+                expected_pid = self.pid + int(mismatch)
+                result = self.invoke(["stop", "--socket", self.endpoint, "--expected-pid", str(expected_pid)])
+                error = f"stop: daemon pid mismatch (expected {expected_pid}, found {self.pid})\n".encode() if mismatch else b""
+                self.assertEqual(result, (int(mismatch), b"", error))
+                if mismatch:
+                    self.assertIsNone(self.server.poll(), "錯配 stop 不得終止 fake server")
+                else:
+                    self.assertEqual(self.server.wait(timeout=3), 0, "成功 stop 必須自行結束 fake server")
+                records = self.records()
+                self.assertEqual([r["method"] for r in records], ["shutdown_if_pid"])
+                self.assertEqual(records[0]["args"], {"expected_pid": expected_pid})
+
+    def test_health_raw_bytes_then_existing_memory_summary(self):
+        report = {"schema_version": "1", "platform": "win32", "driver_version": "0.73.7", "overall": "ok",
+                  "build": {"version": "0.73.7", "git_sha": "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9", "exe_sha256": "a" * 64},
+                  "checks": [{"name": name, "status": "pass", "message": "fixture"}
+                             for name in ("binary_version", "platform_supported", "session_active")]}
+        self.start_server({"wire_result": {"ok": True, "result": {"structuredContent": report}}})
+        params = {"include": ["binary_version", "platform_supported", "session_active"]}
+        code, out, err = self.call(params, "health_report")
+        expected = (json.dumps(report, sort_keys=True, ensure_ascii=False, indent=2) + "\n").encode()
+        self.assertEqual((code, out, err), (0, expected, b""))
+        records = self.records()
+        self.assert_cli_cleanup(records)
+        self.assertEqual(next(r["args"] for r in records if r["method"] == "call"), params)
+        probe = Path(__file__).resolve().parents[1] / "skills/remote-access/scripts/remote_access_cua_probe.ps1"
+        source = probe.read_text(encoding="ascii")
+        start = source.index("    $utf8 = New-Object Text.UTF8Encoding($false, $true)")
+        end = source.index("    return 'ok'", start) + len("    return 'ok'")
+        # 只執行現有純驗證段；不呼叫會啟子程序的 Capture，絕不接 default pipe。
+        script = self.root / "summary.ps1"
+        script.write_text("$capture = [pscustomobject]@{Output=[Convert]::FromBase64String($env:ORACLE_HEALTH_BYTES)}\n"
+                          "$verdict = & { try {\n" + source[start:end] +
+                          "\n} catch { return 'invalid' } }\n[Console]::Out.Write([string]$verdict)\n", encoding="ascii")
+        for payload, verdict in ((out, b"ok"), (b'{"FAKE_TITLE_SENTINEL":"unknown"}', b"invalid")):
+            self.assertLess(len(payload), 65536)
+            result = bounded_process([self.pwsh, "-NoProfile", "-NonInteractive", "-File", str(script)],
+                                     env={**self.env, "ORACLE_HEALTH_BYTES": base64.b64encode(payload).decode()}, cwd=self.root)
+            self.assertEqual(result, (0, verdict, b""))
+        self.assertFalse(any(p.suffix in (".out", ".err") for p in self.root.iterdir()))
+
+
+if __name__ == "__main__":
+    unittest.main()

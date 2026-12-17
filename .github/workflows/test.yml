@@ -53,3 +53,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_cua_verified_peer.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 固定官方 inner CLI 對照（僅 PR198 fake pipe）
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 198
+        timeout-minutes: 8
+        env:
+          CUA_CLI_ORACLE: '1'
+        run: |
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_cua_cli_oracle.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
