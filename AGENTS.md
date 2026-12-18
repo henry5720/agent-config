@@ -14,14 +14,15 @@
   會蓋掉。要改就另存成自己的 skill。
 - **新增 skill 或 MCP 用 skillshare 指令，不要手寫 `.metadata.json`。** `install` 會記來源，
   `mcp add` 會寫 `mcp.yaml`。
-- **指令只寫一份，agent 要執行的放這裡。** agent 要執行的東西（script、一行指令、守則、完成條件）寫在這個 repo 的
-  skill，agent 只靠 agent-config 就能做完；連線也是（`remote-access` skill）。dotfiles 放安裝和給人看的情境、理由，
-  引用這裡的 script 和指令，不抄步驟。這個 repo 給人看的照種類放：人要自己動手（跑 script、設定、排錯）的寫
+- **先找官方 skill、文件或 CLI help。** 核對來源、版本與腳本權限；只為未涵蓋的個人差異、跨工具 SOP 或安全限制補 skill。
+- **同一流程只維護一份。** 人也會獨立用的快捷任務與腳本放 dotfiles，skill 連到共用說明，寫明選用時機與完成條件。
+  個人工具指定全域任務，不用專案同名任務。不要在 skill 重做官方 CLI；既有入口驗過替代方案前保留。
+  這個 repo 給人看的照種類放：人要自己動手（跑 script、設定、排錯）的寫
   `docs/skills/<名字>.md`，MCP 的寫 `docs/mcp/`，hook 的寫 `docs/hooks/`，repo 結構和 `config.yaml`、extras 的來歷寫
   `docs/architecture.md`，一樣引用 skill 的指令、不抄。README 只當入口。通用概念連官方或高品質來源，不抄。
   SKILL.md 只寫什麼時候走哪條、agent 要做的步驟和完成條件、只有 agent 要守的限制；坑和實測紀錄放同一支 skill 的
   `reference.md`、參數看 script 的 `--help`、給人看的理由在 dotfiles，從 SKILL.md 直接連過去（只隔一層）。只有部分分支會走到的步驟拆成同層的 `<分支>.md`（例如 `herdr-workflow/hitl.md`），同樣從 SKILL.md 直接連。
-- **script 只包脆弱的操作。** 會漏秘密、會忘記收、順序錯就壞的才寫成 `scripts/`；一兩行標準指令寫在文件裡，
+- **這裡只放 skill 專用、無獨立用途的輔助腳本。** 會漏秘密、會忘記收、順序錯就壞的才寫成 `scripts/`；一兩行標準指令寫在文件裡，
   讓人自己打、自己改參數。
 - **skill 資料夾裡不放 README。** skill 資料夾會被 sync 到各 client；給人看的照上面那條放。
   第三方 skill 帶來的 README 不動。
