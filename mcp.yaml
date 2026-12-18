@@ -54,3 +54,5 @@ servers:
     command: device-access
     args: [mcp, windows-mcp]
     targets: [claude, codex, opencode, pi]
+  # zoho 不放這裡：自訂 Zoho MCP server 的 URL 路徑含 API key，Zoho 要求當密碼保管、不進公開 repo，
+  # 而 url 不能用 fromEnv。各 client 自己加（claude mcp add -s user 等），skillshare 不管那筆。
