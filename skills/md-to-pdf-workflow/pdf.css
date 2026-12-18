@@ -1,0 +1,7 @@
+/* 中文用繁中字形；code 用中英 2:1 的等寬字型，箭頭流程圖才對得齊。!important 蓋過 md-to-pdf 內建 CSS */
+body { font-family: 'Noto Sans CJK TC', sans-serif; }
+pre, pre *, code { font-family: 'Noto Sans Mono CJK TC', monospace !important; }
+/* 流程圖折行就散了：不折行，字縮小讓長行塞得下 */
+pre, pre * { white-space: pre !important; font-size: 11px !important; }
+/* 表格裡的長路徑要能斷行，不然撐出頁面 */
+td code { word-break: break-all; }
