@@ -1,6 +1,6 @@
 ---
 name: writing-for-humans
-description: 寫給人看的文件：README、`docs/` 裡的工具文件、情境文件、說明。新增、改寫、搬動這些檔，或決定一段內容該放 README、`docs/`、`AGENTS.md`、skill 哪裡時使用。
+description: 搬檔、改名、移到 archive、拆分 README／`docs/` 裡的文件（連結和索引要一起更新），或新增、改寫這些寫給人看的文件（README、工具文件、情境文件、說明）時使用；也用在決定一段內容該放 README、`docs/`、`AGENTS.md`、skill 哪裡。
 ---
 
 # 寫給人看的文件
