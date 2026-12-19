@@ -1,4 +1,4 @@
-"""CUA --local：選定並管理自有官方 CLI，保持其 bytes／exit；不實作 Driver 協定。"""
+"""CUA --local（Deprecated：改用 mise 任務 cua:up 與官方 cua-driver status/stop/call）：選定並管理自有官方 CLI，保持其 bytes／exit；不實作 Driver 協定。"""
 import argparse
 from contextlib import contextmanager
 import json

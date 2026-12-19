@@ -174,6 +174,6 @@ done
 | [browser-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/browser.md)（人看的在 dotfiles） | agent 接瀏覽器：自己的 headless、你的獨立 profile（可同時接多台，多分頁）、你日常的 Chrome（插件）；擋機房 IP 時借你的對外 IP |
 | [verify-in-browser](verify-in-browser.md) | 選瀏覽器工具（playwright-cli、Claude in Chrome、Codex）、裝 ffmpeg 轉影片、升級 playwright-cli 後跟上官方 skill |
 | [daily-worklog](daily-worklog.md) | 兩種用法：裝成 skill，或整份貼給其他 agent |
-| [windows-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/windows-mcp.md)（人看的在 dotfiles） | 讓 agent 操作某台 Windows：先用 shell，要看畫面才用那台現有的工具（windows-mcp、Cua）。兩種都用 `remote-access up` 起、`down` 收 |
+| [windows-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/windows-mcp.md)（人看的在 dotfiles） | 讓 agent 操作某台 Windows：先用 shell，要看畫面才用那台現有的工具（windows-mcp、Cua）。windows-mcp 用 `remote-access up` 起、`down` 收；Cua 先用 mise 全域任務 `cua:up`、`cua:remote`（[cua-windows.md](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md)） |
 
 其他 skill 只要叫 agent 照做，看它的 `SKILL.md` 就好。

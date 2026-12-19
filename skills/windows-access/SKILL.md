@@ -1,6 +1,6 @@
 ---
 name: windows-access
-description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用那台現有的 computer use 工具（windows-mcp、Cua…）。要在某台 Windows 跑指令或操作 GUI app、起或收 windows-mcp server、設定接別台 Windows 的 MCP 時使用。
+description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用那台現有的 computer use 工具（windows-mcp、Cua…）。要在某台 Windows 跑指令或操作 GUI app、起或收 windows-mcp server 或 Cua Driver、設定接別台 Windows 的 MCP 時使用。
 ---
 
 # windows-access
@@ -35,7 +35,7 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 | 工具 | 怎麼知道能用 | 適合 | 怎麼用 |
 |---|---|---|---|
 | windows-mcp | 本機 stdio／既有 host 連線已配置，再驗協定與桌面；列得到不等於 ready | 使用其 MCP 工具完成使用者選定的操作 | [下一節](#windows-mcp) |
-| Cua | Driver 與一般權限 Herdr／桌面已就緒，再驗 call | 需要其視窗／element_token 等工具能力；背景操作須實際驗證，不以版本存在當成功 | [cua.md](cua.md) |
+| Cua | Linux 跑 `mise -C $HOME run cua:remote <host> ps`，那台桌面跑 `cua-driver status`；起好後再驗 call | 需要其視窗／element_token 等工具能力；背景操作須實際驗證，不以版本存在當成功 | [cua.md](cua.md) |
 
 服務故障、權限或使用者擋下來時停，回報失敗與未驗範圍；要換服務先請使用者決定。都沒裝時問使用者，不自動安裝。CUA 原生 local transport 尚未提供，不能把它當 Windows-MCP 的本機路徑。
 
