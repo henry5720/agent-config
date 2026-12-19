@@ -18,32 +18,32 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 | agent 在哪 | 起 | 查 | 停 | call |
 |---|---|---|---|---|
 | 那台 Windows 的桌面 session（本機 PowerShell、herdr pane） | `mise -C $HOME run cua:up` | 官方 `cua-driver status` | 官方 `cua-driver stop --expected-pid <PID>` | 官方 `cua-driver call`，JSON 從 stdin 給 |
-| Linux | `mise -C $HOME run cua:remote <host> up` | `... cua:remote <host> ps` | `... cua:remote <host> down <PID>` | 沒包，照[下一節](#從-linux-call經-herdr)，或使用者選的[舊入口](#舊入口remote-accessdevice-access-cli) |
+| Linux | `mise -C $HOME run cua:remote <host> up` | `... cua:remote <host> ps` | `... cua:remote <host> down <PID>` | `... cua:remote <host> call <tool> ['<json>'] [--screenshot <檔>]`，見[下一節](#從-linux-call) |
 
 完成條件：
 
 - 起：印 `started pid: <PID>`（記下）或 `already running ...`，exit 0。失敗訊息帶 `session 0` 就停：那台的 herdr server 不在桌面 session，照 `herdr-workflow` 的 server.md 回報。
 - 停：`down`／`stop` exit 0，之後 `ps`／`status` 回 `not running`、exit 1。PID 對不上時官方不停、exit 1，回報，不改用別的方式殺。
 - `cua:remote` 每次開自己的 herdr workspace，跑完自己關；起的 Driver 不跟著關。
-- `cua:remote` 印「結果不確定」（等超過 60 秒）：先跑 `cua:remote <host> ps` 看實際狀態，再決定要不要重跑 `up`／`down`。
+- `cua:remote` 印「結果不確定」（`up`、`ps`、`down` 等超過 60 秒，`call` 等超過 120 秒）：先跑 `cua:remote <host> ps` 看實際狀態，再決定要不要重跑 `up`／`down`。
 
-## 從 Linux call（經 herdr）
+## 從 Linux call
 
 1. `cua:remote <host> up`，記下 PID（是別人的就不記）。
-2. 照 [SKILL.md 第 2 步](SKILL.md)在那台開自己的 workspace、跑 `.ps1`、讀輸出檔。`.ps1` 的寫法：
+2. 呼叫工具，工具名和參數照官方 skill：
 
-   ```powershell
-   $cua = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
-   '{}' | & $cua call list_windows | Set-Content -Encoding UTF8 "$env:TEMP\cua-out.json"
-   'CUA-DONE'
+   ```bash
+   mise -C $HOME run cua:remote <host> call list_windows
+   mise -C $HOME run cua:remote <host> call get_window_state '{"pid": <pid>, "window_id": <id>, "session": "<task>"}'
+   mise -C $HOME run cua:remote <host> call get_desktop_state '{}' --screenshot <Linux 上的 .png>
    ```
 
-   - 工具名和參數照官方 skill；JSON 一律從 stdin 給，PowerShell 5.1 會吃掉引數裡的雙引號。
-   - 等完成用 `ssh -n <host> "herdr pane wait-output --regex CUA-DONE --timeout 60000 <pane>"`，再 `ssh -n <host> "type <輸出檔完整路徑>"`。
-   - 截圖用 `--screenshot-out-file` 存在那台，要看再 `scp` 回來。
-   - 起 Driver 用 `cua:remote up`，不在 pane 前景跑 `serve`：關 workspace 時它會跟著停。
+   - 輸出是官方 `call` 的原文，exit code 照官方；JSON 省略時當 `{}`，任務自己從 stdin 傳並跳脫單引號。
+   - `--screenshot` 把截圖存到 Linux 的那個檔，那台的暫存檔任務會刪。
+   - 工具名只收英數字和 `_`，不合就 exit 2、不連線。
+3. 不再用時 `cua:remote <host> down <PID>`（只限步驟 1 自己起的）。
 
-完成條件：自己開的 workspace 關了；兩邊的 `.ps1`、輸出檔、截圖刪了；不再用時 `cua:remote <host> down <PID>`（只限步驟 1 自己起的）。
+完成條件：`call` 印出官方的 JSON 輸出；點擊類的工具回 `unverifiable` 時，重讀 `get_window_state` 確認再決定要不要重點；`call` 印「結果不確定」（等超過 120 秒）時，先 `ps`，再重讀狀態，不直接重跑。
 
 ## 上游修好後
 
@@ -54,7 +54,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 判定結果（[對照與退回方式](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)）：
 
 - `device-access`／`remote-access` 的 `cua --local`（Windows 本機）：**Deprecated**，改用 `cua:up` 和官方 `cua-driver`。使用者明確指定才用，照 [device-access](../device-access/SKILL.md#cua)。
-- `remote-access up|ps|call|down cua <host>`（從 Linux）：保留。只起、查、停用 `cua:remote`；要 call 又不想手動經 herdr 時用這組，`call` 要先用這組的 `up`，收也用這組的 `down`，不跟 `cua:remote` 混著停。
+- `remote-access up|ps|call|down cua <host>`（從 Linux）：**Deprecated**，改用 `cua:remote <host> up|ps|down|call`。使用者明確指定才用；用這組時 `call` 要先用這組的 `up`，收也用這組的 `down`，不跟 `cua:remote` 混著停。
 
 以下是 SSH／Herdr 路徑。
 

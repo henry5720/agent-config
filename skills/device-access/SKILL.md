@@ -35,7 +35,7 @@ description: 裝置操作：選定要操作哪台與哪個服務，列本機／S
 
 ## CUA
 
-先讀 `windows-access` 的 [cua.md](../windows-access/cua.md)：官方 `cua-driver` 加共用任務 `cua:up`、`cua:remote` 是先用的路。下面的 `device-access ... cua` 是舊入口：`--local` 已 **Deprecated**（改用 `cua:up` 和官方 `cua-driver`），使用者明確指定才用；`call cua <SSH alias>` 還沒有替代，保留。判定與退回方式看 dotfiles 的[新舊入口對照](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)。
+先讀 `windows-access` 的 [cua.md](../windows-access/cua.md)：官方 `cua-driver` 加共用任務 `cua:up`、`cua:remote` 是先用的路。下面的 `device-access ... cua` 是舊入口：`--local` 已 **Deprecated**（改用 `cua:up` 和官方 `cua-driver`），使用者明確指定才用；`call cua <SSH alias>` 也 **Deprecated**（改用 `cua:remote <host> call`）。判定與退回方式看 dotfiles 的[新舊入口對照](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)。
 
 舊入口用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP；不另造 MCP、代理或自製常駐程序，啟動的只有官方 Driver。
 

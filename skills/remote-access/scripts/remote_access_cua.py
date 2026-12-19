@@ -344,7 +344,7 @@ def main(argv, prog):
     if "--local" in argv:
         from remote_access_cua_local import main as local_cua
         return local_cua(argv, prog)
-    parser = argparse.ArgumentParser(prog=prog, description="在那台呼叫一個 Cua tool，JSON 印在 stdout；失敗時訊息在 stderr、exit 1。")
+    parser = argparse.ArgumentParser(prog=prog, description="（Deprecated，改用 mise 任務 cua:remote <host> call）在那台呼叫一個 Cua tool，JSON 印在 stdout；失敗時訊息在 stderr、exit 1。")
     try:
         reject_local_abbreviations(argv)
     except ValueError as error:

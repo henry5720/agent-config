@@ -31,12 +31,12 @@ CUA 本機與 Windows-MCP 本機共用「明確選這台、服務許可各自檢
 
 ## CUA
 
-現在先用的是 dotfiles 的 mise 全域任務和官方 `cua-driver`：Windows 本機 `mise -C $HOME run cua:up`，查、停、用直接叫官方指令；從 Linux `mise -C $HOME run cua:remote <host> up|ps|down <PID>`。步驟、實測結果、新舊入口對照和退回方式只放 dotfiles 的 [cua-windows.md](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md)，這裡不重抄。
+現在先用的是 dotfiles 的 mise 全域任務和官方 `cua-driver`：Windows 本機 `mise -C $HOME run cua:up`，查、停、用直接叫官方指令；從 Linux `mise -C $HOME run cua:remote <host> up|ps|down <PID>|call <tool> [json]`。步驟、實測結果、新舊入口對照和退回方式只放 dotfiles 的 [cua-windows.md](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md)，這裡不重抄。
 
 | 舊入口 | 狀態 | 原因 |
 |---|---|---|
 | `device-access`／`remote-access` 的 `cua --local` | Deprecated，行為不變、仍可用 | `cua:up` 和官方指令已實測可替代；經原生 launcher 起還可能被清掉（[dotfiles #486](https://github.com/henry5720/dotfiles/issues/486)） |
-| `remote-access up\|ps\|call\|down cua <host>`、`device-access call cua <host>` | 保留 | 從 Linux `call` 還沒有一行指令的替代，而舊 `call` 要先用舊 `up` |
+| `remote-access up\|ps\|call\|down cua <host>`、`device-access call cua <host>` | Deprecated，行為不變、仍可用 | `cua:remote <host> up\|ps\|down\|call` 取代（[dotfiles #497](https://github.com/henry5720/dotfiles/issues/497)） |
 
 ### CUA 本機（Deprecated）
 

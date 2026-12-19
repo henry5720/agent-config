@@ -35,7 +35,7 @@ CUA 相關的列在同一張表，已由 [dotfiles #491](https://github.com/henr
 | `device-access mcp windows-mcp` | 保留 | 沒有：Windows-MCP 一個 server 只管一台 | `mcp.yaml` 的 `windows-mcp` 指向它，四個 client 共用一筆，每次帶 `host` 或 `local:true` |
 | `device-access`／`remote-access config check` | 保留 | 沒有 | 驗的是自己的 `services.yaml` 格式 |
 | `device-access` 的 CUA 分支：`up/ps/down/call cua --local` | Deprecated（移除另開 ticket） | 共用任務 `cua:up`、官方 `cua-driver status/stop/call` | desktop 實測可替代；經原生 launcher 起可能被清掉（dotfiles #486） |
-| `device-access call cua <host>` | 保留 | 沒有：從 Linux call 只能手動經 herdr | 等 `cua:remote` 加 call 或上游 trycua/cua#8122 |
+| `device-access call cua <host>` | Deprecated（移除另開 ticket） | `cua:remote <host> call <tool> [json]` | 有一行任務可替代（dotfiles #497） |
 | `remote-access up/ps/down windows-mcp` | 保留 | 只有零件：`windows-mcp serve`、`tailscale serve`、`ssh -L` | 腳本負責經 sftp 送 key、在登入桌面 session 建 task、起完驗證、記錄連線，都是漏秘密或順序錯就壞的步驟 |
 | `remote-access up/ps/down browser` | 遷移（評估） | `ssh -N -L` 一行加 `playwright-cli attach --cdp`，dotfiles 的〈瀏覽器〉服務卡已寫 | 轉發本身是一行官方指令；腳本另外挑 18000–18099 的 port、記錄多台、檢查 `chrome-agent` task。要驗這些能否改成全域 mise Task |
 | `remote-access key init/rotate` | 保留 | 沒有 | 產生、送出、換掉 key，key 不經過對話 |
@@ -43,7 +43,7 @@ CUA 相關的列在同一張表，已由 [dotfiles #491](https://github.com/henr
 | `remote-access funnel` | 保留 | `tailscale funnel` | 官方指令開得起來，但前景 Funnel 不列在 `tailscale funnel status`、WSL 停不掉 Windows 的 `tailscale.exe`，從公網驗開、驗收要腳本（[reference.md](../../skills/remote-access/reference.md)） |
 | `remote-access quick-tunnel` | 保留 | `cloudflared tunnel --url` | 同上：收掉後 Windows 的 `cloudflared.exe` 可能還在、公網照樣通，收尾要從公網確認 |
 | `remote-access` 的 CUA：`--local` | Deprecated（移除另開 ticket） | 同上 | 同上 |
-| `remote-access up/ps/call/down cua <host>`（`mode: herdr`） | 保留 | 起、查、停有 `cua:remote`；call 沒有 | 舊 `call` 要先用舊 `up`，整組等 call 有替代再判定 |
+| `remote-access up/ps/call/down cua <host>`（`mode: herdr`） | Deprecated（移除另開 ticket） | `cua:remote <host> up/ps/down/call` | 一行任務可替代，不用先跑舊 `up`（dotfiles #497） |
 | `windows-mcp-stdio`、`windows-mcp-common.sh` | 保留 | 官方 `windows-mcp serve --transport stdio`（腳本就是叫它） | 從 WSL 叫的 PowerShell 沒有 mise shims 的 PATH，要靠腳本找 exe 的完整路徑 |
 | `windows-mcp-http.ps1` | 保留，查使用狀況 | `windows-mcp serve` 的 HTTP transport | 只給 ssh 不到那台時手動起 server；包了換 key、不印 key、防火牆檢查。呼叫端只剩文件 |
 | `playwright-extension-attach` | 保留 | `playwright-cli attach --extension=chrome` 只接同一台的 Chrome | 腳本把 relay 轉到使用者那台（ssh 或 cloudflared）、不讓帶 token 的網址落地或印出、逾時收乾淨；官方沒有遠端 relay |
