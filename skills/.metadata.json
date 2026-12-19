@@ -63,6 +63,21 @@
         "agents/openai.yaml": "sha256:edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f"
       }
     },
+    "diagnosing-bugs": {
+      "source": "https://github.com/mattpocock/skills.git/skills/engineering/diagnosing-bugs",
+      "type": "github-subdir",
+      "installed_at": "2026-10-09T06:00:05.321833326Z",
+      "repo_url": "https://github.com/mattpocock/skills.git",
+      "subdir": "skills/engineering/diagnosing-bugs",
+      "version": "abeeaf9",
+      "tree_hash": "5fdd6cc53385395441910b026c72d71768e993d4",
+      "commit": "b0618bc436ad893b3c5e84e55fba86586d34a404",
+      "file_hashes": {
+        "SKILL.md": "sha256:849198df88cdb65fd0d97236604c1fca7ff2f22d2f705f9724a800d0266b118d",
+        "agents/openai.yaml": "sha256:3e430dbe4334a87597488c060cb3dc3786bb00c9182877d6f5ec41f62490e90b",
+        "scripts/hitl-loop.template.sh": "sha256:35103539fc36873eea36074769ad454f9379d6fc8b2dc0e26ce987fd3bfe5503"
+      }
+    },
     "domain-modeling": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/domain-modeling",
       "type": "github-subdir",

@@ -18,7 +18,7 @@
 
 依 `skills/.metadata.json` 的 entries 區分：有記錄的是上游，`skillshare update` 會覆蓋，不逐檔遷移。
 
-- **上游**：diagnosing-bugs、humanizer-zh、last30days、skillshare、wizard 帶的 185 個檔案，跟著上游更新。
+- **上游**：diagnosing-bugs、humanizer-zh、skillshare 帶的 31 個檔案（last30days、wizard 已移除），跟著上游更新。
 - **自製、有腳本**：下表六支 skill，共 25 個檔案（含依賴清單、schema、範例設定，不全是執行檔）。
 - **自製、沒有腳本**：compress-video、daily-worklog、herdr-workflow、issue-status、matt-workflow、md-to-pdf-workflow、
   pr-review-and-verify、worktree-workflow、writing-for-humans。只有文字、樣式檔（`pdf.css`）或 `agents/openai.yaml`，不在這次盤點範圍。
