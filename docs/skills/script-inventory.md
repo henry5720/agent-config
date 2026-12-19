@@ -25,23 +25,25 @@
 
 ## 每項建議
 
-CUA 相關的列在同一張表，建議一律是「由 T3～T8 處理」：[dotfiles #491](https://github.com/henry5720/dotfiles/issues/491) 到
+CUA 相關的列在同一張表，已由 [dotfiles #491](https://github.com/henry5720/dotfiles/issues/491) 到
 [dotfiles #494](https://github.com/henry5720/dotfiles/issues/494)、[agent-config #199](https://github.com/henry5720/agent-config/issues/199)
-依實測結果決定，這份不預先判斷。
+依實測結果判定；新舊入口對照與退回方式見 dotfiles 的[新舊入口對照](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)。
 
 | 工具（功能） | 建議 | 官方或成熟替代 | 理由 |
 |---|---|---|---|
 | `device-access devices` | 保留 | 沒有：`ssh -G` 只解單一 alias，不含服務連線記錄 | 離線名錄，不探測、不起服務，選機規則靠它 |
 | `device-access mcp windows-mcp` | 保留 | 沒有：Windows-MCP 一個 server 只管一台 | `mcp.yaml` 的 `windows-mcp` 指向它，四個 client 共用一筆，每次帶 `host` 或 `local:true` |
 | `device-access`／`remote-access config check` | 保留 | 沒有 | 驗的是自己的 `services.yaml` 格式 |
-| `device-access` 的 CUA 分支（`call cua`、`up/ps/down/call cua --local`） | 由 T3～T8 處理 | 官方 `cua-driver` CLI | 見 dotfiles #491 起的實測 |
+| `device-access` 的 CUA 分支：`up/ps/down/call cua --local` | Deprecated（移除另開 ticket） | 共用任務 `cua:up`、官方 `cua-driver status/stop/call` | desktop 實測可替代；經原生 launcher 起可能被清掉（dotfiles #486） |
+| `device-access call cua <host>` | 保留 | 沒有：從 Linux call 只能手動經 herdr | 等 `cua:remote` 加 call 或上游 trycua/cua#8122 |
 | `remote-access up/ps/down windows-mcp` | 保留 | 只有零件：`windows-mcp serve`、`tailscale serve`、`ssh -L` | 腳本負責經 sftp 送 key、在登入桌面 session 建 task、起完驗證、記錄連線，都是漏秘密或順序錯就壞的步驟 |
 | `remote-access up/ps/down browser` | 遷移（評估） | `ssh -N -L` 一行加 `playwright-cli attach --cdp`，dotfiles 的〈瀏覽器〉服務卡已寫 | 轉發本身是一行官方指令；腳本另外挑 18000–18099 的 port、記錄多台、檢查 `chrome-agent` task。要驗這些能否改成全域 mise Task |
 | `remote-access key init/rotate` | 保留 | 沒有 | 產生、送出、換掉 key，key 不經過對話 |
 | `remote-access mcp`（舊 gateway 入口） | 淘汰（候選） | `device-access mcp` | `mcp.yaml` 已改用新入口；舊入口保留省略 host、WSL hostname 的相容行為。gateway 程式（`remote_access_mcp.py`）新入口也用，只淘汰入口 |
 | `remote-access funnel` | 保留 | `tailscale funnel` | 官方指令開得起來，但前景 Funnel 不列在 `tailscale funnel status`、WSL 停不掉 Windows 的 `tailscale.exe`，從公網驗開、驗收要腳本（[reference.md](../../skills/remote-access/reference.md)） |
 | `remote-access quick-tunnel` | 保留 | `cloudflared tunnel --url` | 同上：收掉後 Windows 的 `cloudflared.exe` 可能還在、公網照樣通，收尾要從公網確認 |
-| `remote-access` 的 CUA（`call cua`、`mode: herdr`、`--local`） | 由 T3～T8 處理 | 官方 `cua-driver` CLI | 同 device-access 的 CUA 分支 |
+| `remote-access` 的 CUA：`--local` | Deprecated（移除另開 ticket） | 同上 | 同上 |
+| `remote-access up/ps/call/down cua <host>`（`mode: herdr`） | 保留 | 起、查、停有 `cua:remote`；call 沒有 | 舊 `call` 要先用舊 `up`，整組等 call 有替代再判定 |
 | `windows-mcp-stdio`、`windows-mcp-common.sh` | 保留 | 官方 `windows-mcp serve --transport stdio`（腳本就是叫它） | 從 WSL 叫的 PowerShell 沒有 mise shims 的 PATH，要靠腳本找 exe 的完整路徑 |
 | `windows-mcp-http.ps1` | 保留，查使用狀況 | `windows-mcp serve` 的 HTTP transport | 只給 ssh 不到那台時手動起 server；包了換 key、不印 key、防火牆檢查。呼叫端只剩文件 |
 | `playwright-extension-attach` | 保留 | `playwright-cli attach --extension=chrome` 只接同一台的 Chrome | 腳本把 relay 轉到使用者那台（ssh 或 cloudflared）、不讓帶 token 的網址落地或印出、逾時收乾淨；官方沒有遠端 relay |
@@ -94,7 +96,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 ## 後續遷移清單
 
 每項可以單獨開 ticket、單獨做。都照 [ADR 0008](https://github.com/henry5720/dotfiles/blob/main/docs/adr/0008-reuse-official-tools.md)：
-新路徑驗過、呼叫端改完、寫好回復方式，才標棄用；移除另開 ticket。CUA 不在這裡，由 T3～T8 處理。
+新路徑驗過、呼叫端改完、寫好回復方式，才標棄用；移除另開 ticket。CUA 的後續（`cua:remote` 加 call、移除 `--local`）由 dotfiles #494 另提 ticket，不在這裡。
 
 1. **舊 `remote-access mcp` 入口標棄用。**
    先查每台機器四個 client 的實際 MCP 設定還有沒有 `remote-access mcp`（不只 `mcp.yaml`，`claude mcp add` 加的 local scope 也要查），

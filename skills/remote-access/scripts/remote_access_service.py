@@ -817,14 +817,14 @@ def main(argv, prog):
     except ValueError as error:
         parser.error(str(error))
     if cmd == "ps":
-        parser.add_argument("--local", action="store_true", help="cua --local：原生 Windows 以官方 CLI 管理自有服務；不提供 SSH host")
+        parser.add_argument("--local", action="store_true", help="（Deprecated，改用 mise 任務 cua:up 與官方 cua-driver）cua --local：原生 Windows 以官方 CLI 管理自有服務；不提供 SSH host")
         parser.add_argument("service", nargs="?", help="只查這個服務（預設全部）")
         parser.add_argument("host", nargs="?", help="只查這台（預設 ssh config 的全部 host）")
         parser.add_argument("--key-env", help="驗證改用 auth.env 裡這個變數名的 key（同 up 的 --key-env；預設看 services.yaml 的 key.env）")
         args = parser.parse_args(argv)
         sys.stdout.reconfigure(line_buffering=True)
         return cmd_ps(args)
-    parser.add_argument("--local", action="store_true", help="cua --local：取代 SSH host；須 cua.local_windows:true 與非提權 active 登入 session")
+    parser.add_argument("--local", action="store_true", help="（Deprecated，改用 mise 任務 cua:up 與官方 cua-driver）cua --local：取代 SSH host；須 cua.local_windows:true 與非提權 active 登入 session")
     parser.add_argument("service", help="services.yaml 裡的服務名稱")
     parser.add_argument("host", help="ssh config 的 Host")
     parser.add_argument("--dry-run", action="store_true", help="只印要做什麼，不連那台")

@@ -18,7 +18,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 | agent 在哪 | 起 | 查 | 停 | call |
 |---|---|---|---|---|
 | 那台 Windows 的桌面 session（本機 PowerShell、herdr pane） | `mise -C $HOME run cua:up` | 官方 `cua-driver status` | 官方 `cua-driver stop --expected-pid <PID>` | 官方 `cua-driver call`，JSON 從 stdin 給 |
-| Linux | `mise -C $HOME run cua:remote <host> up` | `... cua:remote <host> ps` | `... cua:remote <host> down <PID>` | 沒包，照[下一節](#從-linux-call經-herdr) |
+| Linux | `mise -C $HOME run cua:remote <host> up` | `... cua:remote <host> ps` | `... cua:remote <host> down <PID>` | 沒包，照[下一節](#從-linux-call經-herdr)，或使用者選的[舊入口](#舊入口remote-accessdevice-access-cli) |
 
 完成條件：
 
@@ -50,9 +50,12 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 
 ## 舊入口（remote-access／device-access CLI）
 
-`remote-access up|call|down cua <host>` 和 `device-access ... cua [--local]` 還在，遷移判定前保留。使用者指定舊入口，或這台沒部署共用任務而使用者選它時才用。
+判定結果（[對照與退回方式](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)）：
 
-原生 Windows 本機分支讀 [device-access](../device-access/SKILL.md#cua)：兩入口直接呼叫官方 CLI，先核非提權 active 登入者與自有紀錄；官方會重新連線，不承諾同 handle。config check／離線名錄不是ready或GUI驗收。以下是 SSH／Herdr 路徑。
+- `device-access`／`remote-access` 的 `cua --local`（Windows 本機）：**Deprecated**，改用 `cua:up` 和官方 `cua-driver`。使用者明確指定才用，照 [device-access](../device-access/SKILL.md#cua)。
+- `remote-access up|ps|call|down cua <host>`（從 Linux）：保留。只起、查、停用 `cua:remote`；要 call 又不想手動經 herdr 時用這組，`call` 要先用這組的 `up`，收也用這組的 `down`，不跟 `cua:remote` 混著停。
+
+以下是 SSH／Herdr 路徑。
 
 ### 安裝
 

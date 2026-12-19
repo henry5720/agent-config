@@ -35,11 +35,11 @@ description: 裝置操作：選定要操作哪台與哪個服務，列本機／S
 
 ## CUA
 
-先讀 `windows-access` 的 [cua.md](../windows-access/cua.md)：官方 `cua-driver` 加共用任務 `cua:up`、`cua:remote` 是先用的路。下面的 `device-access ... cua` 是舊入口，使用者指定它或那台沒部署共用任務時才用。
+先讀 `windows-access` 的 [cua.md](../windows-access/cua.md)：官方 `cua-driver` 加共用任務 `cua:up`、`cua:remote` 是先用的路。下面的 `device-access ... cua` 是舊入口：`--local` 已 **Deprecated**（改用 `cua:up` 和官方 `cua-driver`），使用者明確指定才用；`call cua <SSH alias>` 還沒有替代，保留。判定與退回方式看 dotfiles 的[新舊入口對照](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)。
 
 舊入口用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP；不另造 MCP、代理或自製常駐程序，啟動的只有官方 Driver。
 
-CUA CLI 用 `cua --local` 取代 SSH host 的位置，不使用 MCP 的 `local:true`。兩個入口共用同一份 `services.yaml`：只有 `services.cua.local_windows: true` 許可本機分支，缺省拒絕，`hosts` override 與其他服務的 proxy 不授權它；欄位與限制看 [public example](../remote-access/services.example.yaml)。真的 SSH alias `local` 仍是遠端，不能與 `--local` 同填。
+以下是 Deprecated 的 `--local` 分支。CUA CLI 用 `cua --local` 取代 SSH host 的位置，不使用 MCP 的 `local:true`。兩個入口共用同一份 `services.yaml`：只有 `services.cua.local_windows: true` 許可本機分支，缺省拒絕，`hosts` override 與其他服務的 proxy 不授權它；欄位與限制看 [public example](../remote-access/services.example.yaml)。真的 SSH alias `local` 仍是遠端，不能與 `--local` 同填。
 
 原生 Windows 本機流程（`remote-access` 同參數）：
 
@@ -51,7 +51,7 @@ CUA CLI 用 `cua --local` 取代 SSH host 的位置，不使用 MCP 的 `local:t
 
 紀錄與lock在Windows已知LocalAppData下的 `agent-config/cua-local`；唯讀核owner/DACL、拒state reparse及已知錯配。失敗保留可核對的自有紀錄，先回報，不自行刪foreign檔、改ACL或換其他endpoint。
 
-**只承諾操作前身分檢查，不承諾同 handle。** 官方CLI內部會依socket path重新連線；檢查後仍有替換競態，不能把預檢宣稱為每個RPC的強綁定。完整限制與未驗範圍看[人看的說明](../../docs/skills/device-access.md#cua-本機)。
+**只承諾操作前身分檢查，不承諾同 handle。** 官方CLI內部會依socket path重新連線；檢查後仍有替換競態，不能把預檢宣稱為每個RPC的強綁定。完整限制與未驗範圍看[人看的說明](../../docs/skills/device-access.md#cua-本機deprecated)。
 
 ## 舊入口
 
