@@ -5,7 +5,7 @@ pre  (PreToolUse on Bash): block `git commit` when screenshots/videos are staged
 post (PostToolUse on Bash): after `git commit`, require this agent's co-author trailer, exactly once.
 Rules come from ~/.config/agent-commit/instructions.md and the global AGENTS.md (evidence stays out of git).
 """
-import json, os, re, shlex, subprocess, sys
+import json, os, re, shlex, subprocess, sys, time
 
 MEDIA = re.compile(r"\.(png|jpe?g|gif|webp|bmp|mp4|webm|mov|mkv|avi)$", re.I)
 TRAILERS = {
@@ -41,8 +41,12 @@ def check_pre(cmd, d):
 
 def check_post(cmd, d, agent):
     want = TRAILERS[agent]
-    body = git(d, "log", "-1", "--format=%B")
-    if body is None:
+    out = git(d, "log", "-1", "--format=%ct%n%B")
+    if out is None:
+        return None
+    ct, _, body = out.partition("\n")
+    # `git commit` may only appear as text (a prompt, a grep); a HEAD this old wasn't made by this command.
+    if time.time() - int(ct) > 120:
         return None
     n = sum(1 for line in body.splitlines() if line.strip().lower() == want.lower())
     if n != 1:
@@ -58,7 +62,8 @@ def main():
     if not COMMIT.search(cmd):
         return 0
     d = repo_dir(cmd, data.get("cwd") or os.getcwd())
-    if mode == "post" and (data.get("tool_response") or {}).get("exit_code", 0) not in (0, None):
+    resp = data.get("tool_response")  # Codex sends the output as a plain string, with no exit code
+    if mode == "post" and isinstance(resp, dict) and resp.get("exit_code", 0) not in (0, None):
         return 0
     msg = check_pre(cmd, d) if mode == "pre" else check_post(cmd, d, agent)
     if msg:
