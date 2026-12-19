@@ -63,21 +63,6 @@
         "agents/openai.yaml": "sha256:edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f"
       }
     },
-    "diagnosing-bugs": {
-      "source": "https://github.com/mattpocock/skills.git/skills/engineering/diagnosing-bugs",
-      "type": "github-subdir",
-      "installed_at": "2026-10-09T06:00:05.321833326Z",
-      "repo_url": "https://github.com/mattpocock/skills.git",
-      "subdir": "skills/engineering/diagnosing-bugs",
-      "version": "abeeaf9",
-      "tree_hash": "5fdd6cc53385395441910b026c72d71768e993d4",
-      "commit": "b0618bc436ad893b3c5e84e55fba86586d34a404",
-      "file_hashes": {
-        "SKILL.md": "sha256:849198df88cdb65fd0d97236604c1fca7ff2f22d2f705f9724a800d0266b118d",
-        "agents/openai.yaml": "sha256:3e430dbe4334a87597488c060cb3dc3786bb00c9182877d6f5ec41f62490e90b",
-        "scripts/hitl-loop.template.sh": "sha256:35103539fc36873eea36074769ad454f9379d6fc8b2dc0e26ce987fd3bfe5503"
-      }
-    },
     "domain-modeling": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/domain-modeling",
       "type": "github-subdir",
@@ -92,20 +77,6 @@
         "GLOSSARY-FORMAT.md": "sha256:479bb4d9cae0ef5cca8fa23ffb5ed5b1b93b41490878315551ceb0c727146cb6",
         "SKILL.md": "sha256:7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
         "agents/openai.yaml": "sha256:f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b"
-      }
-    },
-    "grill-me": {
-      "source": "https://github.com/mattpocock/skills.git/skills/productivity/grill-me",
-      "type": "github-subdir",
-      "installed_at": "2026-10-09T06:00:05.328013394Z",
-      "repo_url": "https://github.com/mattpocock/skills.git",
-      "subdir": "skills/productivity/grill-me",
-      "version": "abeeaf9",
-      "tree_hash": "3df14e2d3a89459bf300614be9247e3ce74798f8",
-      "commit": "b0618bc436ad893b3c5e84e55fba86586d34a404",
-      "file_hashes": {
-        "SKILL.md": "sha256:caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
-        "agents/openai.yaml": "sha256:c061e39c3e0f9d865fb1b97556d485704af2a8a58f4b8221a8917a5c2074a32b"
       }
     },
     "grill-with-docs": {
@@ -389,38 +360,6 @@
         "tests.md": "sha256:859f9e592c188fda4fc7277dd180e4ce9c7a2e13f6efe1f6f29eccc9d28c106a"
       }
     },
-    "teach": {
-      "source": "https://github.com/mattpocock/skills.git/skills/productivity/teach",
-      "type": "github-subdir",
-      "installed_at": "2026-10-09T06:00:05.010241634Z",
-      "repo_url": "https://github.com/mattpocock/skills.git",
-      "subdir": "skills/productivity/teach",
-      "version": "abeeaf9",
-      "tree_hash": "3fd617b610e59acbb99644de1ef37e394ff53cd1",
-      "commit": "b0618bc436ad893b3c5e84e55fba86586d34a404",
-      "file_hashes": {
-        "GLOSSARY-FORMAT.md": "sha256:9b99859ec28437668130d8f2ce5a342938970f8a1ed4fd38c3eab4f4b5fff210",
-        "LEARNING-RECORD-FORMAT.md": "sha256:701fa34b6748aa89e6c960ffb815257f481a7d77fb2900f9028f7edf3fdd6052",
-        "MISSION-FORMAT.md": "sha256:8cacbb3c0644d3ae0ea4965564797099401a6930a23f7cf462918576587f2418",
-        "RESOURCES-FORMAT.md": "sha256:e9cacf34026e11a8d1c8f9de88abe5bcbf654f4ebdb25cae8c0de0d5f48f44ec",
-        "SKILL.md": "sha256:550482c2d674b085c9043b87bfdc14a8f2ec453c736119e7fcbb1e9332bffeba",
-        "agents/openai.yaml": "sha256:5856f3ae8aec742f1499c640aecdd5f1d6af5fa210a7c6ec794de8263a6f733f"
-      }
-    },
-    "to-questionnaire": {
-      "source": "https://github.com/mattpocock/skills.git/skills/productivity/to-questionnaire",
-      "type": "github-subdir",
-      "installed_at": "2026-10-09T06:00:05.270763323Z",
-      "repo_url": "https://github.com/mattpocock/skills.git",
-      "subdir": "skills/productivity/to-questionnaire",
-      "version": "abeeaf9",
-      "tree_hash": "46dfbeeba12a9e52eef446676f42e7551023d9a9",
-      "commit": "b0618bc436ad893b3c5e84e55fba86586d34a404",
-      "file_hashes": {
-        "SKILL.md": "sha256:b5eb929842ee0e93d867c5e906d183d350f2f2d149eaeaa86967d94d8eda1d3b",
-        "agents/openai.yaml": "sha256:9e8a06c38c8842eea8d4922cb9d1ead8e3ace647bab259b943c994a1b4742bc2"
-      }
-    },
     "to-spec": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/to-spec",
       "type": "github-subdir",
@@ -465,20 +404,6 @@
         "agents/openai.yaml": "sha256:2e683717720cf456d165d0bb1a68bb600d0b6a8ccb61841c172e50d26f95351c"
       }
     },
-    "wait-what": {
-      "source": "https://github.com/mattpocock/skills.git/skills/productivity/wait-what",
-      "type": "github-subdir",
-      "installed_at": "2026-10-09T06:00:05.285858322Z",
-      "repo_url": "https://github.com/mattpocock/skills.git",
-      "subdir": "skills/productivity/wait-what",
-      "version": "abeeaf9",
-      "tree_hash": "c8b050e6b8c711be1a9008ceacb2126914f0763e",
-      "commit": "b0618bc436ad893b3c5e84e55fba86586d34a404",
-      "file_hashes": {
-        "SKILL.md": "sha256:d961bb37defd975c539427edb8f450cdbccdcdd552e213c1ece46676a7970905",
-        "agents/openai.yaml": "sha256:b41faadf741d51e4ea184148b2d1854d93f947aaf754c7844f70a00f04194999"
-      }
-    },
     "wayfinder": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/wayfinder",
       "type": "github-subdir",
@@ -491,21 +416,6 @@
       "file_hashes": {
         "SKILL.md": "sha256:0c9fa96791aebf3b7d654cf35c6aadde97d81f57c17b07d13b27c14d9c46561f",
         "agents/openai.yaml": "sha256:88bc81a11a6d52ac67aeaa76b8b619e387020d47c5133a4dd4927fd15c4ad073"
-      }
-    },
-    "wizard": {
-      "source": "https://github.com/mattpocock/skills.git/skills/engineering/wizard",
-      "type": "github-subdir",
-      "installed_at": "2026-11-20T10:04:12.935661134Z",
-      "repo_url": "https://github.com/mattpocock/skills.git",
-      "subdir": "skills/engineering/wizard",
-      "version": "abeeaf9",
-      "tree_hash": "e396d3ba97c723a78ffd350fb14a3c409137b306",
-      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
-      "file_hashes": {
-        "SKILL.md": "sha256:bdf31d48211ea559878f95a4f344aeabf8d85897488ba564382bab0b000daac1",
-        "agents/openai.yaml": "sha256:98f44d682d58e262f160dc59a8befc365e0aa65820dd0261864af26aa8e59d83",
-        "template.sh": "sha256:6566f147299bc6f1d941e64591ed04385416d543e11f96f564c7228f5018d0ed"
       }
     },
     "writing-for-agents": {
