@@ -10,7 +10,7 @@
 | [device-access](../../skills/device-access/SKILL.md) | 1 | 先保留選機入口。驗證人不用安裝 Skillshare 也能完成 CUA 操作後，再改使用指引。 |
 | [remote-access](../../skills/remote-access/SKILL.md) | 18 | 先比對官方 CUA 路徑。SSH 轉發、Funnel、臨時 tunnel 分開驗證，不能因 CUA 成功就移除共用配置、金鑰處理或 MCP gateway。 |
 | [windows-access](../../skills/windows-access/SKILL.md) | 3 | 保留 Windows-MCP 的共用、HTTP、stdio 腳本。先查有哪些 client 需要它們，再驗證原生啟動、連線和結束。 |
-| [browser-access](../../skills/browser-access/SKILL.md) | 1 | 比對官方 Playwright Extension 連線方式。若人也需要額外的 relay 處理，再考慮移到 dotfiles。 |
+| [browser-access](../../skills/browser-access/SKILL.md) | 1 | 比對官方 Playwright Extension 連線方式。若不裝 Skillshare 的共用任務也需要這段 relay 處理，再考慮移到 dotfiles。 |
 | [pms-workflow](../../skills/pms-workflow/SKILL.md) | 1 | 位置資料轉換只服務這套 SOP，留在 skill。盤點不呼叫定位服務。 |
 | [verify-in-browser](../../skills/verify-in-browser/SKILL.md) | 1 | 驗證結果格式、產生審查報告與該 skill 的證據格式綁定，保留。 |
 

@@ -10,7 +10,11 @@ skillshare 的通用用法看[官方文件](https://skillshare.runkids.cc)，這
 例如 Herdr 的 pane 操作查上游；何時另開工作區、如何避免打擾別人，見 [herdr-workflow](../skills/herdr-workflow/SKILL.md)。
 
 人也要用的功能，依 [dotfiles 的整合原則](https://github.com/henry5720/dotfiles/blob/main/docs/architecture.md) 選官方指令或共用任務。
-Skill 說明怎麼選目標與驗收，不維護第二份參數表。既有 CLI 先保留，見[腳本盤點與遷移條件](skills/script-inventory.md)。
+Skill 說明怎麼選目標與驗收，不維護第二份參數表。
+
+skill 可以附帶 CLI 與可執行腳本，放在 `skills/<名字>/scripts/`，跟 skill 一起裝、一起更新。
+放這裡還是 dotfiles 看誰維護：skill 流程要呼叫的放這裡；不裝 Skillshare 也要能用的共用任務和工作環境放 dotfiles，
+理由見 [ADR 0004](adr/0004-skill-scripts-placed-by-maintainer.md)。既有 CLI 先保留，見[腳本盤點與遷移條件](skills/script-inventory.md)。
 
 ## 目錄樹
 
