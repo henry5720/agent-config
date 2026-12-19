@@ -21,6 +21,7 @@ skill 可以附帶 CLI 與可執行腳本，放在 `skills/<名字>/scripts/`，
 ```text
 extras/<名字>/         給模型讀的文字檔（全域規則、commit 指引），由 extras 連到各 client
 mcp.yaml              四個 client 共用的 MCP server
+agents/<名字>.md       Claude Code 的 subagent（frontmatter 的 model 只有 Claude 讀；opencode 在 config.yaml 排除）
 hooks/<名字>.yaml      自己寫的 hook（skillshare 的 hook entry），每台各自 add
 hooks/scripts/        hook 要呼叫的 script
 docs/                 給人看的文件

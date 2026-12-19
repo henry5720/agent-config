@@ -1,0 +1,28 @@
+# commit-checks：截圖、影片不進 git（commit 前擋）；commit 後確認有自己的 co-author trailer 恰好一次。
+# 判斷全在 scripts/check-commit.py；exit 2 的 stderr 會回給 agent。規則來源：全域 AGENTS.md、~/.config/agent-commit/instructions.md。
+# 真的要 commit 圖檔資產（icon、文件圖）時，指令前加 ALLOW_MEDIA_COMMIT=1。
+# Codex 只綁 PostToolUse（ps1-encoding 已驗證過它有這個事件）；PreToolUse 沒驗證，先不綁。
+description: commit 前擋截圖影片、commit 後查 co-author trailer
+bindings:
+  claude:
+    events:
+      PostToolUse:
+      - hooks:
+        - command: s="$HOME/.config/skillshare/hooks/scripts/check-commit.py"; command -v python3 >/dev/null && [ -f "$s" ] && exec python3 "$s" post claude; exit 0
+          timeout: 10
+          type: command
+        matcher: Bash
+      PreToolUse:
+      - hooks:
+        - command: s="$HOME/.config/skillshare/hooks/scripts/check-commit.py"; command -v python3 >/dev/null && [ -f "$s" ] && exec python3 "$s" pre claude; exit 0
+          timeout: 10
+          type: command
+        matcher: Bash
+  codex:
+    events:
+      PostToolUse:
+      - hooks:
+        - command: s="$HOME/.config/skillshare/hooks/scripts/check-commit.py"; command -v python3 >/dev/null && [ -f "$s" ] && exec python3 "$s" post codex; exit 0
+          timeout: 10
+          type: command
+        matcher: Bash
