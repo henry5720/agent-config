@@ -10,6 +10,8 @@ description: 接瀏覽器：自己的 headless、使用者的獨立 profile（�
 - 本機有 dotfiles：`~/.local/share/chezmoi/docs/how-to/remote-access/browser.md`
 - 沒有：<https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/browser.md>
 
+接上後要做給人看的示範（錄影教用法、當證據）時，讀 [demo.md](demo.md)。
+
 ## 先看使用者在哪
 
 使用者跟你在同一台、tailnet 內還是 tailnet 外，照 `remote-access` skill 的〈判準〉判斷；ssh 轉發的寫法和本機 port 也照它。判完照這裡接：
