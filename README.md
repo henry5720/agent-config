@@ -4,6 +4,8 @@
 Claude Code、Codex、OpenCode、pi 共用同一份全域規則、skills、MCP 和 hook，改一次全部跟著動。
 dotfiles（chezmoi）負責裝 skillshare 和各 client 的設定，這個 repo 負責 client 要讀的內容。
 
+人和 agent 共用的工具與快捷任務由 [dotfiles](https://github.com/henry5720/dotfiles) 提供。這裡優先沿用上游 skill，只補[個人操作與授權規則](docs/architecture.md)。
+
 ## 安裝
 
 照 dotfiles 的 [new-machine-setup.md](https://github.com/henry5720/dotfiles/blob/main/docs/new-machine-setup.md) 做：
