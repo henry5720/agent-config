@@ -16,7 +16,7 @@
   `mcp add` 會寫 `mcp.yaml`。
 - **先找官方 skill、文件或 CLI help。** 核對來源、版本與腳本權限；只為未涵蓋的個人差異、跨工具 SOP 或安全限制補 skill。
 - **同一流程只維護一份。** 共用任務（mise 全域 Task）放 dotfiles，skill 連過去，寫明選用時機與完成條件。
-  呼叫共用任務用 `mise run --global <名字>`，避免選到專案同名任務。不要在 skill 重做官方 CLI；既有入口驗過替代方案前保留。
+  呼叫共用任務用 `mise -C $HOME run <名字>`，避免選到專案同名任務（`mise run --global <名字>` 會報錯；在專案目錄直接 `mise run <名字>`，同名的專案任務會蓋掉全域的）。不要在 skill 重做官方 CLI；既有入口驗過替代方案前保留。
   這個 repo 給人看的照種類放：人要自己動手（跑 script、設定、排錯）的寫
   `docs/skills/<名字>.md`，MCP 的寫 `docs/mcp/`，hook 的寫 `docs/hooks/`，repo 結構和 `config.yaml`、extras 的來歷寫
   `docs/architecture.md`，一樣引用 skill 的指令、不抄。README 只當入口。通用概念連官方或高品質來源，不抄。

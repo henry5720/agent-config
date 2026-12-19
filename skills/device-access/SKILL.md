@@ -35,7 +35,9 @@ description: 裝置操作：選定要操作哪台與哪個服務，列本機／S
 
 ## CUA
 
-讀 `windows-access` 的 [cua.md](../windows-access/cua.md)，用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP；不另造 MCP、代理或自製常駐程序，啟動的只有官方 Driver。
+先讀 `windows-access` 的 [cua.md](../windows-access/cua.md)：官方 `cua-driver` 加共用任務 `cua:up`、`cua:remote` 是先用的路。下面的 `device-access ... cua` 是舊入口，使用者指定它或那台沒部署共用任務時才用。
+
+舊入口用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP；不另造 MCP、代理或自製常駐程序，啟動的只有官方 Driver。
 
 CUA CLI 用 `cua --local` 取代 SSH host 的位置，不使用 MCP 的 `local:true`。兩個入口共用同一份 `services.yaml`：只有 `services.cua.local_windows: true` 許可本機分支，缺省拒絕，`hosts` override 與其他服務的 proxy 不授權它；欄位與限制看 [public example](../remote-access/services.example.yaml)。真的 SSH alias `local` 仍是遠端，不能與 `--local` 同填。
 
