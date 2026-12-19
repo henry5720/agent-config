@@ -1,7 +1,7 @@
 # Cua
 
 Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖）照官方：裝了 `cua-driver` skill 就照它，沒裝讀[官方 skill（0.73.7）](https://github.com/trycua/cua/blob/cua-driver-rs-v0.73.7/libs/cua-driver/rust/Skills/cua-driver/SKILL.md)和 [cua.ai 文件](https://cua.ai/docs/cua-driver)；那台的版本看 `cua-driver --version`，跟文件版本不同時以那台 `list-tools` 為準。
-這份只寫選機、權限、什麼時候用共用任務、從 Linux 經 herdr 的步驟。實測結果和理由在 dotfiles 的 [cua-windows.md](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md)。
+這份只寫選機、權限、什麼時候用共用任務、從 Linux 經 herdr 的步驟。理由在 dotfiles 的 [cua-windows.md](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md)，實測結果在[實測紀錄](https://github.com/henry5720/dotfiles/blob/main/docs/research/cua-driver-windows.md)。
 
 ## 守則
 
@@ -13,7 +13,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 
 ## 選路
 
-先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:up`、`cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`：在專案目錄裡直接 `mise run`，同名的專案任務會蓋掉全域的。清單裡沒有 `cua:*` 表示這台還沒部署，回報後問使用者要部署還是走[舊入口](#舊入口remote-accessdevice-access-cli)。
+先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:up`、`cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。清單裡沒有 `cua:*` 表示這台還沒部署，回報後問使用者要部署還是走[舊入口](#舊入口remote-accessdevice-access-cli)。
 
 | agent 在哪 | 起 | 查 | 停 | call |
 |---|---|---|---|---|
@@ -25,6 +25,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 - 起：印 `started pid: <PID>`（記下）或 `already running ...`，exit 0。失敗訊息帶 `session 0` 就停：那台的 herdr server 不在桌面 session，照 `herdr-workflow` 的 server.md 回報。
 - 停：`down`／`stop` exit 0，之後 `ps`／`status` 回 `not running`、exit 1。PID 對不上時官方不停、exit 1，回報，不改用別的方式殺。
 - `cua:remote` 每次開自己的 herdr workspace，跑完自己關；起的 Driver 不跟著關。
+- `cua:remote` 印「結果不確定」（等超過 60 秒）：先跑 `cua:remote <host> ps` 看實際狀態，再決定要不要重跑 `up`／`down`。
 
 ## 從 Linux call（經 herdr）
 

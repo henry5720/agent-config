@@ -14,5 +14,5 @@
 ## 取捨
 
 - 不強制移除既有 skill 腳本，也不為了「人也能用」把它們搬去 dotfiles；遷移照[腳本盤點](../skills/script-inventory.md)逐項驗過才做。
-- 新腳本仍先過 dotfiles ADR 0008 的順序：官方指令夠用就不寫。腳本可以附帶，不代表每支 skill 都該附。
+- 新腳本仍照 dotfiles [〈新工具怎麼整合〉](https://github.com/henry5720/dotfiles/blob/main/docs/architecture.md#新工具怎麼整合)的順序挑：官方指令夠用就不寫。腳本可以附帶，不代表每支 skill 都該附。
 - 代價：人要用 skill 腳本得先裝 agent-config。人日常要跑、又不想依賴 Skillshare 的流程，做成 dotfiles 的共用任務。

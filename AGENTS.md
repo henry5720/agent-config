@@ -14,9 +14,11 @@
   會蓋掉。要改就另存成自己的 skill。
 - **新增 skill 或 MCP 用 skillshare 指令，不要手寫 `.metadata.json`。** `install` 會記來源，
   `mcp add` 會寫 `mcp.yaml`。
-- **先找官方 skill、文件或 CLI help。** 核對來源、版本與腳本權限；只為未涵蓋的個人差異、跨工具 SOP 或安全限制補 skill。
+- **先找官方 skill、文件或 CLI help。** 核對來源、版本與腳本權限。官方已經寫的不再寫一份，只補官方不會知道的：
+  這幾台機器的差異（哪台是 Windows、SSH alias 叫什麼）、要跨好幾個工具照順序做的步驟（`herdr-workflow` 開、收 workspace）、
+  只有這裡要守的限制（`windows-access` 的 cua.md：只停自己起的 Driver、不開登入自啟）。
 - **同一流程只維護一份。** 共用任務（mise 全域 Task）放 dotfiles，skill 連過去，寫明選用時機與完成條件。
-  呼叫共用任務用 `mise -C $HOME run <名字>`，避免選到專案同名任務（`mise run --global <名字>` 會報錯；在專案目錄直接 `mise run <名字>`，同名的專案任務會蓋掉全域的）。不要在 skill 重做官方 CLI；既有入口驗過替代方案前保留。
+  呼叫共用任務用 `mise -C $HOME run <名字>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。不要在 skill 重做官方 CLI；既有入口驗過替代方案前保留。
   這個 repo 給人看的照種類放：人要自己動手（跑 script、設定、排錯）的寫
   `docs/skills/<名字>.md`，MCP 的寫 `docs/mcp/`，hook 的寫 `docs/hooks/`，repo 結構和 `config.yaml`、extras 的來歷寫
   `docs/architecture.md`，一樣引用 skill 的指令、不抄。README 只當入口。通用概念連官方或高品質來源，不抄。
