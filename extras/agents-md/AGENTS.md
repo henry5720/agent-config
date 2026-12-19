@@ -18,7 +18,6 @@
 
 - 給人看的說明：流程、前後比較、目錄關係用表格或縮排樹；一句話講得完就只寫那句話，同一內容只展示一次。
 - 先確認接收的地方渲染得出來，讀者打不開的格式附了等於沒附：PR/GitHub 用網頁上直接看得到的形式（Markdown、圖片附件，不是要下載才能開的 HTML）；終端機和 Discord 用文字箭頭、縮排樹或表格，因為 mermaid 不會渲染。
-- 文件要當附件傳給人（私訊、email）：轉成 PDF 交付，md 照 `md-to-pdf-workflow` 轉。
 
 ## 誠實
 
@@ -28,19 +27,11 @@
 - 回覆裡提到的路徑、檔名、函式名，先確認存在再寫出來。
 - 截圖、影片等證據作為附件提供，不 commit、不含敏感資料：commit 會讓 repo 變大，而且可能拍到客戶資料，有些 repo 是 public。
 
-## Issue 狀態
-
-處理 issue 前先載入 `issue-status` skill（認領、卡住、完成、交接）。
-
 ## Commit 共同作者
 
 建立或 amend commit 前，讀 `~/.config/agent-commit/instructions.md`：誰改的誰 commit，每顆 commit 標自己。
 
-## Worktree 和終端機
-
-平行改碼、開收 worktree、決定是否 push 子分支前，先載入 `worktree-workflow`。Orca 任務優先用 Orca；從 Home 開始也要指定實際目標 repo。
-
-在 `HERDR_ENV=1` 或有 `HC_TERMINAL_ID` 的 terminal 裡，要跑改到工作目錄以外、跑很久或要人接手的指令前，先載入 `herdr-workflow`。
+## Worktree
 
 別人正在用的 worktree 只讀，要動碼就自己開一個：另一個 session 可能住在裡面，`git switch` 會把它的 HEAD 和未提交的檔案帶到你的分支。
 
