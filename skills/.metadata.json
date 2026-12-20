@@ -33,6 +33,20 @@
         "agents/openai.yaml": "sha256:bdffbc5a0a99ed1b6ef3253d251d755fd18162b9845972e380007f844b09b05c"
       }
     },
+    "claude-history-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/claude-history-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:43.6256651+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/claude-history-ingest",
+      "version": "83162ed",
+      "tree_hash": "b122681a9284986894bc0153978d1c28735df22f",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:2b342debf38a8964ef509d16e15a1ec4d1becc7234cfa8e144a41dfff9e0e49b",
+        "references/claude-data-format.md": "sha256:7113b2879a89c33d45c74054b957df2cb69df6498a0bbe21fea5ab892c088f5d"
+      }
+    },
     "code-review": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/code-review",
       "type": "github-subdir",
@@ -45,6 +59,19 @@
       "file_hashes": {
         "SKILL.md": "sha256:9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd",
         "agents/openai.yaml": "sha256:8229ca854e11dc8e6aef2131ee03f31fb1561cf905fab9ccc325180cf3331352"
+      }
+    },
+    "code-understand": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/code-understand",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:43.9423784+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/code-understand",
+      "version": "83162ed",
+      "tree_hash": "76146aeb09b11b6a3b1ca9ecc2c4038c64e9ca05",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:ce3933a6e53fa1a8e428f2d82c293f7fd912d42da25dae0e400d79f3d41f900a"
       }
     },
     "codebase-design": {
@@ -61,6 +88,60 @@
         "DESIGN-IT-TWICE.md": "sha256:c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a",
         "SKILL.md": "sha256:2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
         "agents/openai.yaml": "sha256:edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f"
+      }
+    },
+    "codex-history-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/codex-history-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:44.1616018+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/codex-history-ingest",
+      "version": "83162ed",
+      "tree_hash": "3bc7a559754b042dbd1b53104b048f112255350d",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:f3b00fbc2ec614e07f5e37d4a629773dddd7d98d4ace4e93d43e5f4b99bfdd93",
+        "references/codex-data-format.md": "sha256:95cf2713a6644cedadd37efd524413d81c563f62437fc79bd5a00c65e6edec6f"
+      }
+    },
+    "copilot-history-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/copilot-history-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:44.3888805+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/copilot-history-ingest",
+      "version": "83162ed",
+      "tree_hash": "558499296e1b6e2d2929d5b7dcba6be2e3edee25",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:d0024e6da346c9971f1c01043c6eb96b7801d1521a8dc94dfd81779c2cb11867",
+        "references/copilot-data-format.md": "sha256:c73f28365b7b81196eff706ae33a3bf7fc3e513ad95b60ac8f8af0fb7473ed16"
+      }
+    },
+    "cross-linker": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/cross-linker",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:44.5939611+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/cross-linker",
+      "version": "83162ed",
+      "tree_hash": "6592faa5d05dabda7a2c6379ffd59fe8fb06d6a1",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:00b9b5147215f8abd9de7ed12a53f529d90e3632371712671f9cbf93d49b9a41"
+      }
+    },
+    "daily-update": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/daily-update",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:44.7819502+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/daily-update",
+      "version": "83162ed",
+      "tree_hash": "06b0252f5b1a67e1797af32c32d8b54af1add11b",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:902e77a21bb0d6be7535f89f5e64054b4d5538a3b1eefbfb7ad5df8ff258830f"
       }
     },
     "diagnosing-bugs": {
@@ -92,6 +173,19 @@
         "GLOSSARY-FORMAT.md": "sha256:479bb4d9cae0ef5cca8fa23ffb5ed5b1b93b41490878315551ceb0c727146cb6",
         "SKILL.md": "sha256:7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
         "agents/openai.yaml": "sha256:f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b"
+      }
+    },
+    "graph-colorize": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/graph-colorize",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:44.970572+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/graph-colorize",
+      "version": "83162ed",
+      "tree_hash": "31d4ed61d8780e24ed09f11da442504333718d97",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:3587f78276c3b466ae7d38bc625e09a7f6f372db56a32f1b764c5ca26ecb3c94"
       }
     },
     "grill-with-docs": {
@@ -150,6 +244,20 @@
         "SKILL.md": "sha256:fbd9d502767f7dff29c211505a0bd9ba34e980ed4cc456247e2adc1642883984"
       }
     },
+    "hermes-history-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/hermes-history-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:45.2063437+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/hermes-history-ingest",
+      "version": "83162ed",
+      "tree_hash": "454e506ce94a4542971180701da3e27800ec3719",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:438c559e906855f629af3c7bda9fcac27ae3b325e39712eb1c75fbd1d54b8029",
+        "references/hermes-data-format.md": "sha256:44d8f4aaa649188d78e196d6738c951575fcb89a824c97dbab13dc273917eb34"
+      }
+    },
     "humanizer-zh": {
       "source": "github.com/op7418/humanizer-zh",
       "type": "github",
@@ -167,6 +275,19 @@
         "tests/check_structure.py": "sha256:82ba1f91aab7a70abf039e79009fb1b77c036aa892925e5e3df5c2550d20230a",
         "tests/fixtures/cases.json": "sha256:6a62586ee93dd9695976cd45271036f2a92be4f74e1b3b9b6c21a411c8497c0e",
         "tests/fixtures/structure.md": "sha256:d2d0c2740d28c44b7aac88e81aed8d50dc6ad90cc08f93a5a00c6ada1d6368e2"
+      }
+    },
+    "impl-validator": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/impl-validator",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:45.4183628+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/impl-validator",
+      "version": "83162ed",
+      "tree_hash": "5a4315293846da1c49adef0f78934106997ee2a7",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:d3e5d70652698bf9c1d2789b4ec15fdea0c98025848c5d563f8513adf60a28b1"
       }
     },
     "implement": {
@@ -210,6 +331,77 @@
         "HTML-REPORT.md": "sha256:581e8bb5a521e46bbda8ca7e19b15948bed882187108092ebb90c62513b77528",
         "SKILL.md": "sha256:35b03a3db61e0f5aa333ea59b54963e45a3d2ace6649b2ef4f9576603e2582a6",
         "agents/openai.yaml": "sha256:c8cb20f68ebf0edb4e497bc11ae5fcaa196004e661cd189015b04f4109ced7f1"
+      }
+    },
+    "llm-wiki": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/llm-wiki",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:45.750652+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/llm-wiki",
+      "version": "83162ed",
+      "tree_hash": "6866acda510d4b53d242058f91d79a95b83d3eda",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:718faa6b2b487329d7779fa0f8f4133276b5acb2b06f5aa1cf51a4329fc55b76",
+        "references/MEMORY.md": "sha256:789ee973530cea2a7423c3b3235144215f06ca281653035b90feda9a759de8a9",
+        "references/WRITING.md": "sha256:299263b0b5dfdc3479f5287a12e28c189757f4cec4baf5a0c053fc53a866ed4e",
+        "references/karpathy-pattern.md": "sha256:c2ba0ebd1b220c9ccf0aea3b2eee2f7cc619c9e06561d876a5c2a111749a7de2"
+      }
+    },
+    "memory-bridge": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/memory-bridge",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:45.9668187+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/memory-bridge",
+      "version": "83162ed",
+      "tree_hash": "888e4c1944c7f3239a05a3b48e371ab4b2f67faa",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:fd3a3c1c3310bb5d0c5957144add6160698ad520652463cef46b28aa5701c24d"
+      }
+    },
+    "obsidian-layout-adjustment": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/obsidian-layout-adjustment",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:46.1988466+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/obsidian-layout-adjustment",
+      "version": "83162ed",
+      "tree_hash": "51586532459adba62a7b497a6c3f37ce0d471a0c",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:b4971c193909f94e084875a02b6b36e3b48ff2dd3ea820fd25fdeba714b1c67c",
+        "evals/evals.json": "sha256:fcf87930aaf059eecab354cfa5f30eb9dc166ea32f483dd131dac7b4dc22da67",
+        "references/workflow-reference.md": "sha256:844a80dc8c74c49721a8682a5ccf151850fceb3f7a283c7ea0463444aa22e318"
+      }
+    },
+    "openclaw-history-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/openclaw-history-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:46.4180942+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/openclaw-history-ingest",
+      "version": "83162ed",
+      "tree_hash": "f98a34af4964628b4971ed8da7f9e59b545f62b0",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:694aa60750fa93d28e4d1af9b3b74a26268f4cceaa8a610b0e8a1121f21bcca8",
+        "references/openclaw-data-format.md": "sha256:fce4f5b63b2247461736920170fd405d6445d26966b57e043c85c8c53d20adeb"
+      }
+    },
+    "pi-history-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/pi-history-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:46.618043+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/pi-history-ingest",
+      "version": "83162ed",
+      "tree_hash": "905c1bd5ad7a547b2c8dbfd09bf5b174ac60fbc4",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:f202a5a2bdc13322d1b0c5a4def7bd3a538c02adeb20a8e116b6d704f37d83ff"
       }
     },
     "playwright-cli": {
@@ -295,6 +487,32 @@
         "agents/openai.yaml": "sha256:cb6fb9d7e6b4be5975f41f6def1dd00a1255bad5d9b02696b124c924a8b8745c"
       }
     },
+    "session-brain": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/session-brain",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:46.8034317+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/session-brain",
+      "version": "83162ed",
+      "tree_hash": "1c4e35c95dd24d9eac4e34d1cfd68a96f24511e6",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:843cbfb1f80c3cea04c21c404c6624a8b6cd20d482ba18e721625335268ce815"
+      }
+    },
+    "session-search": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/session-search",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:46.9814473+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/session-search",
+      "version": "83162ed",
+      "tree_hash": "0102385ea0eb13660b48b40fc641e83a7444082f",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:e4789fb6e09047290e686979f564eef505b38090387f9d177e8556ab809a96d4"
+      }
+    },
     "setup-matt-pocock-skills": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/setup-matt-pocock-skills",
       "type": "github-subdir",
@@ -328,6 +546,36 @@
         "agents/openai.yaml": "sha256:a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
       }
     },
+    "skill-creator": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/skill-creator",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:47.640762+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/skill-creator",
+      "version": "83162ed",
+      "tree_hash": "3da34d101906eca6f1fd71d306141b6290c7b93e",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "LICENSE.txt": "sha256:49bbe9114e49214df2ccc324cb3ac8d1d1aa1c3a0947f94c286765e86647b32e",
+        "SKILL.md": "sha256:e030e7685e26283b4a76f5202aa3ae8516fb41dde799be5ae8ea6393ec009fe9",
+        "agents/analyzer.md": "sha256:8ccce0d9755f7684277870e791ffb643b026d5dd4508e5c1bdc8dfec9e8532b5",
+        "agents/comparator.md": "sha256:ee90af43eb0dbe2fdadbb96d01f9776f387ed5c529ce083c22b8bec4e3ae10d3",
+        "agents/grader.md": "sha256:6ec1c6950fcafa3e00d5e845b2498c5ea3e8f7f012bd9c6abad25425f3ee619c",
+        "assets/eval_review.html": "sha256:2cc6071b35ac897b17cf0388ce240fd959396f35f95a1f7d3e74a248dd060d0f",
+        "eval-viewer/generate_review.py": "sha256:6d061a854bbaf5be4a12e216ecf39513d3eb7b6691a0c69d8e340d8a1e1b391f",
+        "eval-viewer/viewer.html": "sha256:46abd4e19e482b4aeebea24b135c2d88fb122a63346dbeab7fcecd83828a826d",
+        "references/schemas.md": "sha256:5ef5fd3c1ac7baae965b5bda6b4f2cf6a191a2d712c7fef2a12dde84573b4833",
+        "scripts/__init__.py": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "scripts/aggregate_benchmark.py": "sha256:781dde536e336357110e4b142563e6f621f1f09291495f4423cf7f77392237f3",
+        "scripts/generate_report.py": "sha256:9c5c6e4fb585df37d7a010b7ed75a49e03255d7d7060ac1b995aa3088c1a7470",
+        "scripts/improve_description.py": "sha256:9de079bf2bbcede483f56427687f22fd94e963bd1ba77c44da87ffde4381707d",
+        "scripts/package_skill.py": "sha256:2cd9a9891844516fd30466eae30e4a9b9a199802522de3fb12f59a063fba58ab",
+        "scripts/quick_validate.py": "sha256:98a13fe7154c18b305ef0b998f20abda8333424b845169a212050ea0715a4a9a",
+        "scripts/run_eval.py": "sha256:ae2723b8c7acc14cbc4c0f52823ab96e741060a3467768186824d080a218a917",
+        "scripts/run_loop.py": "sha256:6c3a1927ce82b234ea459092a7d634953fce42b4e5596230229739dced3620cd",
+        "scripts/utils.py": "sha256:bd5a6b3959f038b45a56de82a2cbedcfd31fa04f23cff56aa0214731fad3ee75"
+      }
+    },
     "skillshare": {
       "source": "github.com/runkids/skillshare/skills/skillshare",
       "type": "github-subdir",
@@ -357,6 +605,19 @@
         "references/targets.md": "sha256:4e955b5e1db2668c30961df919bacff8d7e75610c15374423cec8e6a3b19a39a",
         "references/trash.md": "sha256:2c708df8e50b415b51713bddfbdb8ea95620e35ed49110946fcfcd0047c66945",
         "scripts/run.sh": "sha256:e434ebdb7d3ae0b37c00ddc36687bc975da9e766b8cb863f9aed9a624ebbdfa9"
+      }
+    },
+    "tag-taxonomy": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/tag-taxonomy",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:47.8236305+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/tag-taxonomy",
+      "version": "83162ed",
+      "tree_hash": "1b01771382fc6b1800f7cdb6558314845ed366bb",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:050c1607fef6de6520bc702ef774749fcc73ea715929eaa7a94752b9a1b5589c"
       }
     },
     "tdd": {
@@ -419,6 +680,19 @@
         "agents/openai.yaml": "sha256:2e683717720cf456d165d0bb1a68bb600d0b6a8ccb61841c172e50d26f95351c"
       }
     },
+    "vault-skill-factory": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/vault-skill-factory",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:48.0237278+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/vault-skill-factory",
+      "version": "83162ed",
+      "tree_hash": "4764a4ecc718089397740395bd7c70af570ad02c",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:b9bb71aeab0cba32f3d0cd4292dc69f05a8564ed0d2744838224ba73d9866d9b"
+      }
+    },
     "wayfinder": {
       "source": "https://github.com/mattpocock/skills.git/skills/engineering/wayfinder",
       "type": "github-subdir",
@@ -431,6 +705,311 @@
       "file_hashes": {
         "SKILL.md": "sha256:0c9fa96791aebf3b7d654cf35c6aadde97d81f57c17b07d13b27c14d9c46561f",
         "agents/openai.yaml": "sha256:88bc81a11a6d52ac67aeaa76b8b619e387020d47c5133a4dd4927fd15c4ad073"
+      }
+    },
+    "wiki-agent": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-agent",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:48.2168618+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-agent",
+      "version": "83162ed",
+      "tree_hash": "dffc71cc7849ebc4a457e52e8a4825bb5f2746e6",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:0123e8f73bde1560433dc59b1814411d829a4ada83cfd30d033a099a5eeda064"
+      }
+    },
+    "wiki-capture": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-capture",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:48.431462+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-capture",
+      "version": "83162ed",
+      "tree_hash": "69db3422397035636e3aad2c233a7b1ccbfd17c7",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:9472d7ba8789a0dc0e14dbfa5764694ffd536a9f100440d725cf55961d4b52d7",
+        "references/RAW-FORMAT.md": "sha256:5ca89485a504d9661d93cec15197c33ecf12079bb516bc815baf2997eb64b8f2"
+      }
+    },
+    "wiki-context-pack": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-context-pack",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:48.6102828+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-context-pack",
+      "version": "83162ed",
+      "tree_hash": "2b4d8714f531c0a4269763190c8be09817b32aeb",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:37df576d275397d5ff696c4bb2a0f16e3c89664d7afbd859bac13971251bac72"
+      }
+    },
+    "wiki-dashboard": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-dashboard",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:48.8150295+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-dashboard",
+      "version": "83162ed",
+      "tree_hash": "4731ed3cf152ad99dae548f5b6ca9fba3ad16e53",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:e5accef571f543ed6ea1b363adf901fdce84521e5698aeb87b13c02e3df4cbca"
+      }
+    },
+    "wiki-decisions": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-decisions",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:49.0147833+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-decisions",
+      "version": "83162ed",
+      "tree_hash": "8f36a2b063444816cdebd3dcd437c7c74dcce732",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:c1ad564b7238e1b03631283c17e7c8b51f12cd6eac7fe65d3fe0798da22855cc"
+      }
+    },
+    "wiki-dedup": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-dedup",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:49.2407585+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-dedup",
+      "version": "83162ed",
+      "tree_hash": "7b5cf6a4f7374efd85e1e30d5627efc07a980a46",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:7f1af334373fd716fd57c6c384c8feceeac4ad2661403d5e05a5d1617bdd278c"
+      }
+    },
+    "wiki-digest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-digest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:49.4570644+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-digest",
+      "version": "83162ed",
+      "tree_hash": "522526ceb183f1f742c9d45b49e6673f4411c8dd",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:0e3ca3f139388ff8108db2cd43e790073050f0c228a3269b9ed4f2354fbc3096"
+      }
+    },
+    "wiki-export": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-export",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:49.6828049+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-export",
+      "version": "83162ed",
+      "tree_hash": "d93bf170aa7f0e6a84d0c7ba2ce5644e6f89dad5",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:3e47df4900f183fd9f66bc0fc6fe5a2dc259202f4a9f34681088789541029357"
+      }
+    },
+    "wiki-history-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-history-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:49.8581662+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-history-ingest",
+      "version": "83162ed",
+      "tree_hash": "2cc3c40391cde5a36f99c0de40af2863f1120b88",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:76558f3515e3b8b398a01d659a53879b31160879c63659354f74d249e7a4b6a1"
+      }
+    },
+    "wiki-import": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-import",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:50.0603002+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-import",
+      "version": "83162ed",
+      "tree_hash": "ebb6ec5096b565d334b809c72c108b5d035e4508",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:1cd7512fb24a3d7ec7645983f47d92391cb399491a051c5bdab5653c6b736fa1"
+      }
+    },
+    "wiki-ingest": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-ingest",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:57:37.5922171+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-ingest",
+      "version": "83162ed",
+      "tree_hash": "84f222aed503372956bcb35bb10f7f5f6d1f1292",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:22c873775f334be66e0fba05db9b6819776040ad1a5f1fdb4614888f2a1ee168",
+        "references/ingest-prompts.md": "sha256:567e55525d0faa3efa7d35ce4919db3588de537a81a0c0f466bc8b9d65243cba",
+        "references/meeting-sources.md": "sha256:c1645a4538648eddcef3b3778d68b8a8080eacefd7b67818f292089989b1a5ae",
+        "references/pageindex.md": "sha256:bc501c61e4256b3a1ae18c4b87cbbf624a6cfa51108c3a776daa88eed45d0b7f",
+        "references/url-sources.md": "sha256:93c916b63fd8ed6411cfca5afedd19bcfb4211371266f0bcd04cb0e38ac058f2"
+      }
+    },
+    "wiki-lint": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-lint",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:50.5218915+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-lint",
+      "version": "83162ed",
+      "tree_hash": "3d28c9aff621ee5fc5ec3dd7e787a38b487a9671",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:054785e0f65a490f776c8c8d404d7eadbae1314a0719100f97a4a2aa71a3052c"
+      }
+    },
+    "wiki-narrate": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-narrate",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:50.7064364+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-narrate",
+      "version": "83162ed",
+      "tree_hash": "d0b3cdaf8e65cfd4d91acebadce6de5404607559",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:177dd00eed8c7b7c04337a3255682fcb7815e8bfae5737d6b0a094c5f4780b14",
+        "references/voices.md": "sha256:e291f87a8050363ffff9673ed439515be55762f7954c5778337731ac40fb8af7"
+      }
+    },
+    "wiki-playbook-review": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-playbook-review",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:50.8899121+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-playbook-review",
+      "version": "83162ed",
+      "tree_hash": "0116a7346fd22228a4f416401c03bbdd53961474",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:e796c92082c024e1a10a3bdb43747a4a437e019cb9445767ec0669cacfd8b3e1"
+      }
+    },
+    "wiki-query": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-query",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:51.1094676+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-query",
+      "version": "83162ed",
+      "tree_hash": "1bc6d5b7c3db8c732c47838161f36752ba4a7721",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:016f322205bf0f21aad87a6af097962c15e3ee1e39ebd18fd2b3501047d37a19"
+      }
+    },
+    "wiki-rebuild": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-rebuild",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:51.2849812+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-rebuild",
+      "version": "83162ed",
+      "tree_hash": "679225e430c13ff7ed493d6aab2cd0b01a497a6b",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:dc4e32d789cd9071ac5948088c3f77ce101222056ea65bdfb0d059053c81c6df"
+      }
+    },
+    "wiki-research": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-research",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:51.4708573+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-research",
+      "version": "83162ed",
+      "tree_hash": "8a8d59cea37482441227dae08280b37478ab03fc",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:638d51d26d2f364d879b519a9c9bcc33cfe6eb31f52133eecdb6b1f3bf151fad"
+      }
+    },
+    "wiki-setup": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-setup",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:51.6534822+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-setup",
+      "version": "83162ed",
+      "tree_hash": "48d69627d414ee3a9b0b67eaf2c12e5f72c02d7e",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:42df463c0813a45bf022d49a61f9ebc9c7a5c672c9fc57cadcc8430165dc5a3d"
+      }
+    },
+    "wiki-stage-commit": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-stage-commit",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:51.8317387+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-stage-commit",
+      "version": "83162ed",
+      "tree_hash": "f585ad510d4bd549b81ea891fb226c7218f589a2",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:42a302a831d8d28c99c4765e06e309286eae6b506d40d44ce00dee1e13368332"
+      }
+    },
+    "wiki-status": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-status",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:52.0334094+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-status",
+      "version": "83162ed",
+      "tree_hash": "9732c2176c739d554302c5015ccd007283b646d8",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:487f33ed16fe4274f88ca07ab317d34173668e2c5dd1d3b1be055b27bd29dea8"
+      }
+    },
+    "wiki-switch": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-switch",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:52.1917166+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-switch",
+      "version": "83162ed",
+      "tree_hash": "34491c1423de13de0ef39e4f499738a1bf7314fe",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:b140577773ca7be8abf9b7fe4e76f9d028945670b996fcf3a86a09d52aa5a6bb"
+      }
+    },
+    "wiki-synthesize": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-synthesize",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:52.3575501+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-synthesize",
+      "version": "83162ed",
+      "tree_hash": "a1e52c5eac62703c7ad36f2c50f4e156ce4c81eb",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:cfa91f0a3f9d245a411b068ee7b5c4b07d79480cd39ffd92f109fa433335706f"
+      }
+    },
+    "wiki-update": {
+      "source": "https://github.com/Ar9av/obsidian-wiki/skills/wiki-update",
+      "type": "github-subdir",
+      "installed_at": "2026-12-20T17:56:52.5341275+08:00",
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "subdir": "skills/wiki-update",
+      "version": "83162ed",
+      "tree_hash": "f1355d78d594fb10dda5f48f67f3adf21a65013b",
+      "commit": "83162edadca91131b95d1fa4ff87b094027b5bb8",
+      "file_hashes": {
+        "SKILL.md": "sha256:4cfb31fcb150347aa9b43dd09fb6d3b545e435285a301136e9f48ef07742b2a0"
       }
     },
     "writing-for-agents": {
@@ -448,5 +1027,59 @@
         "agents/openai.yaml": "sha256:eacb24b2a618cfb81dacb0416f4fdd75ddf3a8060f8ddb99aae1b1e301907e4b"
       }
     }
-  }
+  },
+  "audit_accepted": {
+    "wiki-ingest": [
+      "da52739179981de464b720eb23706ec634383380f01a753659cbf005417e0ee2"
+    ]
+  },
+  "source_baselines": [
+    {
+      "repo_url": "https://github.com/Ar9av/obsidian-wiki.git",
+      "skills": [
+        "skills/claude-history-ingest",
+        "skills/code-understand",
+        "skills/codex-history-ingest",
+        "skills/copilot-history-ingest",
+        "skills/cross-linker",
+        "skills/daily-update",
+        "skills/graph-colorize",
+        "skills/hermes-history-ingest",
+        "skills/impl-validator",
+        "skills/llm-wiki",
+        "skills/memory-bridge",
+        "skills/obsidian-layout-adjustment",
+        "skills/openclaw-history-ingest",
+        "skills/pi-history-ingest",
+        "skills/session-brain",
+        "skills/session-search",
+        "skills/skill-creator",
+        "skills/tag-taxonomy",
+        "skills/vault-skill-factory",
+        "skills/wiki-agent",
+        "skills/wiki-capture",
+        "skills/wiki-context-pack",
+        "skills/wiki-dashboard",
+        "skills/wiki-decisions",
+        "skills/wiki-dedup",
+        "skills/wiki-digest",
+        "skills/wiki-export",
+        "skills/wiki-history-ingest",
+        "skills/wiki-import",
+        "skills/wiki-ingest",
+        "skills/wiki-lint",
+        "skills/wiki-narrate",
+        "skills/wiki-playbook-review",
+        "skills/wiki-query",
+        "skills/wiki-rebuild",
+        "skills/wiki-research",
+        "skills/wiki-setup",
+        "skills/wiki-stage-commit",
+        "skills/wiki-status",
+        "skills/wiki-switch",
+        "skills/wiki-synthesize",
+        "skills/wiki-update"
+      ]
+    }
+  ]
 }
