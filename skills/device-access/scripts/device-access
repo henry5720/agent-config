@@ -13,7 +13,7 @@
 
 local 是執行入口所在裝置，不代表 Windows desktop session。host 永遠是 SSH alias，包括 alias local。
 CUA 的 --local 放在服務後取代 SSH host，須 cua.local_windows:true；直接呼叫官方 CLI，不自裝／提權／fallback。
-CUA --local 已 Deprecated（仍可用）：改用 mise 全域任務 cua:up 與官方 cua-driver；call cua <host> 也 Deprecated，改用 mise 全域任務 cua:remote <host> call <tool> [json]。
+CUA --local 已 Deprecated（仍可用）：改用 官方 cua-driver；call cua <host> 也 Deprecated，改用 mise 全域任務 cua:remote <host> call <tool> [json]。
 對照與退回方式見 dotfiles 的 docs/how-to/cua-windows.md。
 remote-access 的舊入口、state／key／配置與非裝置 tunnel 功能保留；舊省略 host 行為不套用到本入口。
 Python >=3.11；native launcher 共用 remote-access/scripts/requirements-mcp.txt。

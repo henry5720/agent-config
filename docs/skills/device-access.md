@@ -11,7 +11,7 @@
 | 舊命令 | remote-access 仍可用 | 僅舊入口保留唯一 host 可省略與 WSL hostname shortcut |
 | 配置／state／key／task | 沒有搬家 | 沿用既有私人 services.yaml 與連線記錄 |
 | SSH／Funnel／quick tunnel | 留在 remote-access | 不把非裝置連線命令整包改名 |
-| CUA | 先用 mise 全域任務 `cua:up`、`cua:remote` 和官方 `cua-driver`（見下節）；`--local` 已 Deprecated | 舊 remote CLI 行為不變；不是 MCP／代理；離線配置有效不代表 ready或GUI驗收 |
+| CUA | 先用 mise 全域任務 `cua:remote` 和官方 `cua-driver`（見下節）；`--local` 已 Deprecated | 舊 remote CLI 行為不變；不是 MCP／代理；離線配置有效不代表 ready或GUI驗收 |
 
 ## 更新順序與確認點
 
@@ -31,11 +31,11 @@ CUA 本機與 Windows-MCP 本機共用「明確選這台、服務許可各自檢
 
 ## CUA
 
-現在先用的是 dotfiles 的 mise 全域任務和官方 `cua-driver`：Windows 本機 `mise -C $HOME run cua:up`，查、停、用直接叫官方指令；從 Linux `mise -C $HOME run cua:remote <host> up|ps|down <PID>|call <tool> [json]`。步驟、實測結果、新舊入口對照和退回方式只放 dotfiles 的 [cua-windows.md](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md)，這裡不重抄。
+現在先用的是 dotfiles 的 mise 全域任務和官方 `cua-driver`：Windows 本機直接叫官方 `cua-driver serve`（前景）、`status`、`stop`、`call`；從 Linux `mise -C $HOME run cua:remote <host> up|ps|down|call <tool> [json]`。步驟、實測結果、新舊入口對照和退回方式只放 dotfiles 的 [cua-windows.md](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md)，這裡不重抄。
 
 | 舊入口 | 狀態 | 原因 |
 |---|---|---|
-| `device-access`／`remote-access` 的 `cua --local` | Deprecated，行為不變、仍可用 | `cua:up` 和官方指令已實測可替代；經原生 launcher 起還可能被清掉（[dotfiles #486](https://github.com/henry5720/dotfiles/issues/486)） |
+| `device-access`／`remote-access` 的 `cua --local` | Deprecated，行為不變、仍可用 | 官方 `cua-driver` 指令已實測可替代；經原生 launcher 起還可能被清掉（[dotfiles #486](https://github.com/henry5720/dotfiles/issues/486)） |
 | `remote-access up\|ps\|call\|down cua <host>`、`device-access call cua <host>` | Deprecated，行為不變、仍可用 | `cua:remote <host> up\|ps\|down\|call` 取代（[dotfiles #497](https://github.com/henry5720/dotfiles/issues/497)） |
 
 ### CUA 本機（Deprecated）
