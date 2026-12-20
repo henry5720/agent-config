@@ -3,7 +3,7 @@
 
   device-access devices                                  離線列本機／SSH alias／服務連線記錄，不探測或啟服務
   device-access mcp <服務>                                stdio gateway，工具必填 host 或 local:true（互斥）
-  device-access call cua <host> <tool> ['<json>']           CUA 的既有 SSH/SFTP/Herdr CLI，不是 MCP
+  device-access call cua <host> <tool> ['<json>']           （Deprecated）CUA 的既有 SSH/SFTP/Herdr CLI，不是 MCP；改用 cua:remote <host> call
   device-access <up|ps|down> cua --local                   （Deprecated）原生 Windows 的官方 CUA CLI（需 base opt-in 與 active 一般權限桌面）
   device-access call cua --local <tool> ['<json>']          （Deprecated）本機選路與 host 互斥；不自起服務
   device-access up <服務> <host> …                         明確管理既有服務（同 remote-access）
@@ -13,7 +13,7 @@
 
 local 是執行入口所在裝置，不代表 Windows desktop session。host 永遠是 SSH alias，包括 alias local。
 CUA 的 --local 放在服務後取代 SSH host，須 cua.local_windows:true；直接呼叫官方 CLI，不自裝／提權／fallback。
-CUA --local 已 Deprecated（仍可用）：改用 mise 全域任務 cua:up 與官方 cua-driver；call cua <host> 還沒有替代，保留。
+CUA --local 已 Deprecated（仍可用）：改用 mise 全域任務 cua:up 與官方 cua-driver；call cua <host> 也 Deprecated，改用 mise 全域任務 cua:remote <host> call <tool> [json]。
 對照與退回方式見 dotfiles 的 docs/how-to/cua-windows.md。
 remote-access 的舊入口、state／key／配置與非裝置 tunnel 功能保留；舊省略 host 行為不套用到本入口。
 Python >=3.11；native launcher 共用 remote-access/scripts/requirements-mcp.txt。

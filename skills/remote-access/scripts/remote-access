@@ -4,7 +4,7 @@
   remote-access config check [--file <配置>]                       唯讀驗證配置，不連遠端
   remote-access up <服務> <host> …                                 在那台起服務、開 serve、驗證
   remote-access down <服務> <host>                                 收掉那台的服務和 serve
-  remote-access call cua <host> <tool> ['<json>']                  呼叫那台 Cua 的一個 tool，印它回的 JSON
+  remote-access call cua <host> <tool> ['<json>']                  （Deprecated）呼叫那台 Cua 的一個 tool，印它回的 JSON；改用 cua:remote <host> call
   remote-access <up|ps|call|down> cua --local …                    （Deprecated）共用 cua.local_windows 許可；原生 Windows 直接呼叫官方 CLI
   remote-access ps [<服務> [<host>]]                               列出在跑的服務、接哪台、驗證過沒
   remote-access key <init|rotate>                                  agent 這台的固定 key：產生、換新並同步
@@ -16,8 +16,8 @@
 REMOTE_ACCESS_SERVICES 可整份指定另一個檔案；缺檔或損壞就停止，不載入 example。
 公開範例在 skill 的 services.example.yaml，host 是 ssh config 的 Host。
 CUA --local 已 Deprecated（行為不變、仍可用）：改用 mise 全域任務 cua:up 與官方 cua-driver status/stop/call。
-從 Linux 只起、查、停時先用 cua:remote <host> up|ps|down；up/ps/call/down cua <host> 保留：
-call 還沒有替代，而且要先用這支 up。對照與退回方式見 dotfiles 的 docs/how-to/cua-windows.md。
+從 Linux 的 up/ps/call/down cua <host> 已 Deprecated（行為不變、仍可用）：改用 mise 全域任務 cua:remote <host> up|ps|down <PID>|call <tool> [json]。
+對照與退回方式見 dotfiles 的 docs/how-to/cua-windows.md。
 各子命令的參數看 `remote-access <子命令> --help`。
 同一台、tailnet 內不用這支，做法在 remote-access skill。
 """
