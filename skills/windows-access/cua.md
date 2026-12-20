@@ -8,28 +8,28 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 - **那台由使用者指定**：SSH alias（`desktop`、`laptop`）。沒指定或有歧義先問。
 - **照使用者選的裝置、服務、連線方式做**。失敗就停，回報 exit code 和輸出；換裝置、換成 windows-mcp、改走直接 SSH 或 Orca，都先問使用者。
 - **Driver 只在那台登入的桌面 session、一般權限跑**：本機 PowerShell、herdr pane、windows-mcp 的 PowerShell 工具。SSH 進去是 Session 0 加提權：`serve` 被官方拒絕，`status`／`call`／`stop` 叫不到桌面上的 Driver（os error 233，[trycua/cua#4957](https://github.com/trycua/cua/issues/4957)）。用系統管理員身分起 Driver 能繞過，擁有人決定不用。
-- **只停自己起的**：記下 `started pid: <PID>`，停時帶這個 PID。看到 `already running, not started by this task` 就是別人的 Driver，用它可以，停它要使用者同意。
+- **只停自己起的**：Linux 起的 Driver 在 herdr 的 `cua` workspace 裡，`down` 只關這個 workspace。看到 `already running, not started by this task`（或 `ps` 說 Driver 在跑但沒有 `cua` workspace）就是別人的 Driver，用它可以，停它要使用者同意。
 - **持久設定、安裝、升級交給擁有人**：`autostart enable`、`cua-driver update`、裝 Driver。缺 Driver 時任務 exit 127，回報後問使用者。
 
 ## 選路
 
-先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:up`、`cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。清單裡沒有 `cua:*` 表示這台還沒部署，回報後問使用者要部署還是走[舊入口](#舊入口remote-accessdevice-access-cli)。
+先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。Windows 本機沒有任務，直接用官方 `cua-driver`。清單裡沒有 `cua:remote` 表示這台還沒部署，回報後問使用者要部署還是走[舊入口](#舊入口remote-accessdevice-access-cli)。
 
 | agent 在哪 | 起 | 查 | 停 | call |
 |---|---|---|---|---|
-| 那台 Windows 的桌面 session（本機 PowerShell、herdr pane） | `mise -C $HOME run cua:up` | 官方 `cua-driver status` | 官方 `cua-driver stop --expected-pid <PID>` | 官方 `cua-driver call`，JSON 從 stdin 給 |
-| Linux | `mise -C $HOME run cua:remote <host> up` | `... cua:remote <host> ps` | `... cua:remote <host> down <PID>` | `... cua:remote <host> call <tool> ['<json>'] [--screenshot <檔>]`，見[下一節](#從-linux-call) |
+| 那台 Windows 的桌面 session（本機 PowerShell、herdr pane） | 官方 `cua-driver serve`（前景，佔住那個視窗） | 官方 `cua-driver status` | `Ctrl+C` 或關分頁；別的視窗起的用官方 `cua-driver stop --expected-pid <PID>` | 官方 `cua-driver call`，JSON 從 stdin 給 |
+| Linux | `mise -C $HOME run cua:remote <host> up` | `... cua:remote <host> ps` | `... cua:remote <host> down` | `... cua:remote <host> call <tool> ['<json>'] [--screenshot <檔>]`，見[下一節](#從-linux-call) |
 
 完成條件：
 
-- 起：印 `started pid: <PID>`（記下）或 `already running ...`，exit 0。失敗訊息帶 `session 0` 就停：那台的 herdr server 不在桌面 session，照 `herdr-workflow` 的 server.md 回報。
-- 停：`down`／`stop` exit 0，之後 `ps`／`status` 回 `not running`、exit 1。PID 對不上時官方不停、exit 1，回報，不改用別的方式殺。
-- `cua:remote` 每次開自己的 herdr workspace，跑完自己關；起的 Driver 不跟著關。
-- `cua:remote` 印「結果不確定」（`up`、`ps`、`down` 等超過 60 秒，`call` 等超過 120 秒）：先跑 `cua:remote <host> ps` 看實際狀態，再決定要不要重跑 `up`／`down`。
+- 起：`up` 印 `started in herdr workspace cua` 加官方 `status`（herdr 裡看得到 `cua` workspace），或 `already running ...`（別人的，不接管），exit 0；`cua` workspace 已開著就不重開。`serve` 15 秒內沒起來會印 pane 輸出、關掉 `cua` workspace、exit 1；輸出帶 `session 0` 就停：那台的 herdr server 不在桌面 session，照 `herdr-workflow` 的 server.md 回報。
+- 停：`down` 關 `cua` workspace、確認 `status` 回 `not running`，exit 0。沒有 `cua` workspace 時什麼都不動、exit 1，Driver 若還在就是別人的，回報，不改用別的方式殺。
+- `cua:remote` 的 `ps`、`call` 和 `up`／`down` 查 status 的步驟用臨時 herdr workspace，跑完自己關；只有 `up` 開的 `cua` workspace 留著，Driver 隨它的生滅（herdr server 重啟時會不會一起結束，沒驗證過）。
+- `cua:remote` 印「結果不確定」（查 status 等超過 60 秒，`call` 等超過 120 秒）：先跑 `cua:remote <host> ps` 看實際狀態，再決定要不要重跑 `up`／`down`。
 
 ## 從 Linux call
 
-1. `cua:remote <host> up`，記下 PID（是別人的就不記）。
+1. `cua:remote <host> up`（印 `already running` 就是別人的，用可以，收不是你的事）。
 2. 呼叫工具，工具名和參數照官方 skill：
 
    ```bash
@@ -41,7 +41,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
    - 輸出是官方 `call` 的原文，exit code 照官方；JSON 省略時當 `{}`，任務自己從 stdin 傳並跳脫單引號。
    - `--screenshot` 把截圖存到 Linux 的那個檔，那台的暫存檔任務會刪。
    - 工具名只收英數字和 `_`，不合就 exit 2、不連線。
-3. 不再用時 `cua:remote <host> down <PID>`（只限步驟 1 自己起的）。
+3. 不再用時 `cua:remote <host> down`（只限步驟 1 自己起的；沒有 `cua` workspace 就不動）。
 
 完成條件：`call` 印出官方的 JSON 輸出；點擊類的工具回 `unverifiable` 時，重讀 `get_window_state` 確認再決定要不要重點；`call` 印「結果不確定」（等超過 120 秒）時，先 `ps`，再重讀狀態，不直接重跑。
 
@@ -53,7 +53,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 
 判定結果（[對照與退回方式](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)）：
 
-- `device-access`／`remote-access` 的 `cua --local`（Windows 本機）：**Deprecated**，改用 `cua:up` 和官方 `cua-driver`。使用者明確指定才用，照 [device-access](../device-access/SKILL.md#cua)。
+- `device-access`／`remote-access` 的 `cua --local`（Windows 本機）：**Deprecated**，改用官方 `cua-driver`。使用者明確指定才用，照 [device-access](../device-access/SKILL.md#cua)。
 - `remote-access up|ps|call|down cua <host>`（從 Linux）：**Deprecated**，改用 `cua:remote <host> up|ps|down|call`。使用者明確指定才用；用這組時 `call` 要先用這組的 `up`，收也用這組的 `down`，不跟 `cua:remote` 混著停。
 
 以下是 SSH／Herdr 路徑。

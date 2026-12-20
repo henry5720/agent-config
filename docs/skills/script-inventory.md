@@ -34,7 +34,7 @@ CUA 相關的列在同一張表，已由 [dotfiles #491](https://github.com/henr
 | `device-access devices` | 保留 | 沒有：`ssh -G` 只解單一 alias，不含服務連線記錄 | 離線名錄，不探測、不起服務，選機規則靠它 |
 | `device-access mcp windows-mcp` | 保留 | 沒有：Windows-MCP 一個 server 只管一台 | `mcp.yaml` 的 `windows-mcp` 指向它，四個 client 共用一筆，每次帶 `host` 或 `local:true` |
 | `device-access`／`remote-access config check` | 保留 | 沒有 | 驗的是自己的 `services.yaml` 格式 |
-| `device-access` 的 CUA 分支：`up/ps/down/call cua --local` | Deprecated（移除另開 ticket） | 共用任務 `cua:up`、官方 `cua-driver status/stop/call` | desktop 實測可替代；經原生 launcher 起可能被清掉（dotfiles #486） |
+| `device-access` 的 CUA 分支：`up/ps/down/call cua --local` | Deprecated（移除另開 ticket） | 官方 `cua-driver serve/status/stop/call` | desktop 實測可替代；經原生 launcher 起可能被清掉（dotfiles #486） |
 | `device-access call cua <host>` | Deprecated（移除另開 ticket） | `cua:remote <host> call <tool> [json]` | 有一行任務可替代（dotfiles #497） |
 | `remote-access up/ps/down windows-mcp` | 保留 | 只有零件：`windows-mcp serve`、`tailscale serve`、`ssh -L` | 腳本負責經 sftp 送 key、在登入桌面 session 建 task、起完驗證、記錄連線，都是漏秘密或順序錯就壞的步驟 |
 | `remote-access up/ps/down browser` | 遷移（評估） | `ssh -N -L` 一行加 `playwright-cli attach --cdp`，dotfiles 的〈瀏覽器〉服務卡已寫 | 轉發本身是一行官方指令；腳本另外挑 18000–18099 的 port、記錄多台、檢查 `chrome-agent` task。要驗這些能否改成全域 mise Task |
