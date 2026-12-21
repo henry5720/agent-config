@@ -1,9 +1,11 @@
 ---
 name: browser-sop
-description: 接瀏覽器：自己的 headless、使用者的獨立 profile（可以同時接好幾台）、使用者的 Chrome 經插件（tailnet 內走 ssh，tailnet 外走一次性 tunnel）。要開瀏覽器操作或查原因（chrome-devtools MCP 連不上 9222）、使用者要你在他看得到的 Chrome 裡做事、一定要他日常的 Chrome（passkey、硬體金鑰、裝置 SSO）、網站擋機房 IP 時使用。
+description: 接瀏覽器：自己的 headless、使用者的獨立 profile（可以同時接好幾台）、使用者的 Chrome 經插件（tailnet 內走 ssh，tailnet 外走一次性 tunnel）。要開瀏覽器操作或查原因（chrome-devtools MCP 連不上 9222）、使用者要你在他看得到的 Chrome 裡做事、一定要他日常的 Chrome（passkey、硬體金鑰、裝置 SSO）、網站擋機房 IP 時使用。不處理：Windows 桌面程式的操作、在 Windows 跑指令（用 windows-sop）。
 ---
 
 # browser-sop
+
+瀏覽器自動化的工具（chrome-devtools MCP、playwright）由它們自己的文件管；這份只寫使用者的偏好：挑哪支 Chrome、tailnet 內外怎麼接、用完怎麼收。
 
 指令、怎麼確認成功、踩過的坑都在 dotfiles 的〈瀏覽器〉服務卡：
 

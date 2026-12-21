@@ -67,7 +67,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 | 外部工具 | WSL 的 `powershell.exe`、Windows 的 `windows-mcp`（dotfiles `tool-table.yaml` 用 mise 的 `pipx:windows-mcp` 裝） |
 | 呼叫端 | `windows-mcp-stdio` ← `services.yaml` 的 `proxy.local_stdio` ← `hosts_mcp.py`；`windows-mcp-http.ps1` 只有 [reference.md](../../skills/windows-sop/reference.md) 的手動流程 |
 | 文件 | dotfiles `docs/how-to/windows-skills.md` |
-| 測試 | `tests/test_windows_access.py`、`test_windows_mcp_hosts_mcp.py` |
+| 測試 | `tests/test_windows_sop.py`、`test_windows_mcp_hosts_mcp.py` |
 
 ### playwright-extension-attach
 

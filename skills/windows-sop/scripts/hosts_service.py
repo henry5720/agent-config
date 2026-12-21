@@ -459,10 +459,10 @@ def verify_service(host, svc, base, key_env):
     url = base + v.get("path", "/")
     # 回 True／False；same_as_host 那台查不到值時回 None（比對不了，不代表接錯）
     if "key" in svc:
-        if not verify(verify_check(svc, key_env), base, public_dns=False):
+        if not verify(verify_check(svc, key_env), base):
             return False
     else:
-        code = probe_url(url, "", [])
+        code = probe_url(url, [])
         say(f"驗證：{url} 回 {code}（要 {v['expect_without']}）")
         if code != str(v["expect_without"]):
             return False

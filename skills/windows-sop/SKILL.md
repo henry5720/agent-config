@@ -1,9 +1,11 @@
 ---
 name: windows-sop
-description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用那台現有的 computer use 工具（windows-mcp、Cua…）。要在某台 Windows 跑指令或操作 GUI app、起或收 windows-mcp server 或 Cua Driver、設定接別台 Windows 的 MCP 時使用。
+description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用那台現有的 computer use 工具（windows-mcp、Cua…）。要在某台 Windows 跑指令或操作 GUI app、起或收 windows-mcp server 或 Cua Driver、設定接別台 Windows 的 MCP 時使用。不處理：瀏覽器（用 browser-sop）、開公網網址（Funnel、quick tunnel，用 mise 的 share）。
 ---
 
 # windows-sop
+
+Windows-MCP、Cua 的工具清單與選項由它們自己的文件管；這份只寫使用者的偏好：選路順序（shell、herdr pane、computer use）和別台 Windows 的連線流程。
 
 **shell 優先**：照這個順序，前一個做不到才往下：
 

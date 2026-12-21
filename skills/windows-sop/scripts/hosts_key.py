@@ -42,7 +42,7 @@ def connected_machines(key_env, key):
             continue
         if note:
             say(f"{host} 的 {name} {note}，驗不了 key，不動：要同步就重跑 up")
-        elif verify(verify_check(svc, key_env), base, public_dns=False):
+        elif verify(verify_check(svc, key_env), base):
             found.append((name, host))
         else:
             say(f"{host} 的 {name} 用的不是 {key_env} 這把 key，不動")

@@ -41,7 +41,7 @@ jobs:
           $v = & $env:TEST_POWERSHELL -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
           "$env:TEST_POWERSHELL $v"
           if (([version]$v).Major -ne ${{ matrix.major }}) { "要 ${{ matrix.major }}.x"; exit 1 }
-          uv run --isolated --no-project python -B -m unittest discover -s tests -p test_windows_access.py -v
+          uv run --isolated --no-project python -B -m unittest discover -s tests -p test_windows_sop.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_windows_native_mcp.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

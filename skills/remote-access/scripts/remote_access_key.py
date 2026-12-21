@@ -84,7 +84,7 @@ def cmd_rotate(args):
     say("windows-mcp-hosts mcp 下次呼叫就讀到新 key，不用重開 session")
     if failed:
         die("這幾台沒同步到，舊 key 可能還能用：" + "；".join(
-            f"remote-access up {s} {h} --key-env {args.key_env}" for s, h in failed))
+            f"windows-mcp-hosts up {s} {h} --key-env {args.key_env}" for s, h in failed))
 
 
 def main(argv, prog):

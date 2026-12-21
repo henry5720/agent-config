@@ -152,7 +152,7 @@ class StdioProtocolTest(unittest.TestCase):
                                '  return {"host":"fixture-local","mode":"local","stdio":'
                                '{"command":os.environ["NATIVE_FIXTURE_EXE"],"args":'
                                '[os.environ["NATIVE_FIXTURE_SCRIPT"],"serve","--transport","stdio"]}}\n'
-                               ' def discover_all(self, local):\n'
+                               ' def discover_all(self):\n'
                                '  return {"fixture-local":self.local_target()}, {}\n'
                                'anyio.run(m.serve, Fixture("windows-mcp",m.ras.load_services()["windows-mcp"]))\n',
                                encoding="utf-8")

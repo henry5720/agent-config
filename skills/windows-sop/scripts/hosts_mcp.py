@@ -10,10 +10,8 @@ mcp.yaml 寫 `{command: windows-mcp-hosts, args: [mcp, <服務>]}`，client 用�
   有一台能用就拿它的 tools/list，存到 ~/.local/state/remote-access/mcp-tools-<服務>.json；都不能用時用這份，
   連這份都沒有就只有 list_hosts，第一次 up 後在 session 裡 /mcp 重連一次。
 - 找機器：每次呼叫照 ps 的查法即時查（結果留 REMOTE_ACCESS_MCP_TTL 秒），只查 up 過的。
-  host 沒填時剛好一台能用就用它，不然回錯誤列出能用的。連不上、沒在跑只讓那次呼叫失敗。
-- agent 這台就是 host 那台 Windows 的 WSL（ssh config 的 HostName 第一段跟 hostname 一樣，又有 powershell.exe）時，
-  不用 up，直接跑 proxy.local_stdio（windows-mcp-stdio），這支 stdio 留著給後面的呼叫用。
-  這個 hostname shortcut 僅保留給 legacy；顯式 local:true 不比較 SSH alias／hostname。
+  host、local 都沒給就報錯，不自動選機。連不上、沒在跑只讓那次呼叫失敗。
+- local:true 在 WSL 直接跑 proxy.local_stdio（windows-mcp-stdio），不比較 SSH alias／hostname。
 - 原生 Windows 只有配置 proxy.local_stdio_windows:{command,args} 才准按需 stdio；缺配置／exe 就報錯，
   不自裝、不用 WSL Bash、不改選別台。配置是此 stdio 的啟動許可，不代表有可用桌面 session。
 - 轉發到 serve、forward 的網址 + verify.path，key 每次呼叫時從 ~/.config/windows-mcp/auth.env 讀
@@ -31,7 +29,6 @@ import contextlib
 import json
 import os
 import shutil
-import socket
 import sys
 import threading
 import time
@@ -49,7 +46,7 @@ LIST_HOSTS = "list_hosts"
 # mcp 預設一個 SSE event 最多 1 MiB，windows-mcp 的 Screenshot 會超過（henry-laptop 實測）；留上限防上游亂回。
 # 本機 stdio 那條逐行讀，沒有這種上限
 MAX_SSE_EVENT = 64 * 1024 * 1024
-HOST_PROP = {"type": "string", "description": "SSH config 的 Host alias（包含名為 local 的 alias）；與 local:true 互斥。"}
+HOST_PROP = {"type": "string", "description": "SSH config 的 Host alias（包含名為 local 的 alias）；與 local:true 互斥。缺目標先詢問使用者"}
 LOCAL_PROP = {"type": "boolean", "const": True, "description": "操作執行入口所在裝置，與 host 互斥；不是 Windows session，不傳給上游。先確認此服務的本機連線已配置"}
 
 
@@ -73,7 +70,7 @@ def leaf(e):
     return str(e) or repr(e)
 
 
-def main(argv, prog, *, strict=True, entry=None):
+def main(argv, prog, *, entry=None):
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.split("\n\n")[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
     parser.add_argument("service", help="services.yaml 裡有 proxy 的服務名稱")
@@ -93,7 +90,7 @@ def main(argv, prog, *, strict=True, entry=None):
         ras.die(f"{args.service} 不能用 windows-mcp-hosts mcp：services.yaml 裡有 proxy 的才行"
                 f"（{'、'.join(n for n, s in ras.load_services().items() if 'proxy' in s) or '現在沒有'}）")
     import anyio
-    anyio.run(serve, Proxy(args.service, svc, strict=strict))
+    anyio.run(serve, Proxy(args.service, svc))
 
 
 def reexec(argv, *, entry=None):
@@ -114,9 +111,8 @@ def reexec(argv, *, entry=None):
 # ==========================================================================
 
 class Proxy:
-    def __init__(self, service, svc, *, strict=True):
+    def __init__(self, service, svc):
         self.service = service
-        self.strict = strict
         self.svc = svc
         self.local_cmd = str(SKILLS_DIR / svc["proxy"]["local_stdio"]) if svc["proxy"].get("local_stdio") else ""
         self.lock = threading.Lock()
@@ -148,13 +144,6 @@ class Proxy:
     def forget(self):
         self.cache.clear()
 
-    def local_hosts(self):
-        """agent 這台就是那台 Windows（WSL）時，ssh config 裡指到它的 Host。"""
-        if self.strict or sys.platform == "win32" or not self.local_cmd or not shutil.which("powershell.exe"):
-            return []
-        me = socket.gethostname().split(".")[0].lower()
-        return [h for h in ras.ssh_hosts() if ras.ssh_hostname(h).split(".")[0].lower() == me]
-
     def local_target(self):
         """本機 transport 不依賴 SSH alias；配置是按需啟動此 stdio 的許可。"""
         if sys.platform == "win32":
@@ -181,30 +170,21 @@ class Proxy:
 
     def discover(self, host=None):
         """回 ({host: 上游}, {host: 不能用的原因})。給了 host 只查那台。"""
-        local = self.local_hosts()
-        if host and host in local:
-            return {host: {"host": host, "mode": "local"}}, {}
         if host:
             if host not in ras.ssh_hosts():
                 return {}, {host: f"不認得的 host：{host}（ssh config 的 Host）"}
             # 同一台有好幾個 Host 名稱（desktop、henry-desktop）：照 HostName 對 up 過的
-            if self.strict:
-                ups = [h for s, h in ras.recorded() if s == self.service and h == host]
-            else:
-                same = ras.ssh_hostname(host)
-                ups = [h for s, h in ras.recorded() if s == self.service and (h == host or ras.ssh_hostname(h) == same)]
+            ups = [h for s, h in ras.recorded() if s == self.service and h == host]
             if not ups:
                 return {}, {host: f"{host} 還沒 up：先跑 windows-mcp-hosts up {self.service} {host}"}
             rows = ras.running(self.service, ups[0])
             if not rows:
                 return {}, {host: f"{host} 沒在跑：重跑 windows-mcp-hosts up {self.service} {host}"}
         else:
-            return self.discover_all(local)
+            return self.discover_all()
         avail = {}
         down = {}
         for row in rows:
-            if row[1] in local:  # agent 這台自己也 up 過：走本機那條
-                continue
             name = host or row[1]
             if row[4]:
                 down[name] = f"{name}：{row[4]}（重跑 windows-mcp-hosts up {self.service} {row[1]}，不用了就 down）"
@@ -212,12 +192,11 @@ class Proxy:
                 avail[name] = {**self.target(row), "host": name}
         return avail, down
 
-    def discover_all(self, local):
-        """local 加上 up 過的每一台；各台平行查，一台設定錯、連不上只放進不能用的。"""
-        avail = {local[0]: {"host": local[0], "mode": "local"}} if local else {}
-        down, seen = {}, {ras.ssh_hostname(h) for h in local}
+    def discover_all(self):
+        """本機加上 up 過的每一台；各台平行查，一台設定錯、連不上只放進不能用的。"""
+        avail, down, seen = {}, {}, set()
         configured_native = sys.platform == "win32" and "local_stdio_windows" in self.svc["proxy"]
-        configured_wsl = self.strict and sys.platform == "linux" and os.environ.get("WSL_INTEROP") and self.local_cmd
+        configured_wsl = sys.platform == "linux" and os.environ.get("WSL_INTEROP") and self.local_cmd
         if configured_native or configured_wsl:
             try:
                 target = self.local_target()
@@ -226,9 +205,8 @@ class Proxy:
                 down["本機（local:true）"] = str(e)
         hosts = []
         for s, h in ras.recorded():
-            same = h if self.strict else ras.ssh_hostname(h) or h  # 新入口不依 hostname 猜同裝置
-            if s == self.service and same not in seen:
-                seen.add(same)
+            if s == self.service and h not in seen:
+                seen.add(h)
                 hosts.append(h)
 
         def one(h):
@@ -244,26 +222,18 @@ class Proxy:
 
     def pick(self, host, local=UNSET):
         try:
-            selection = explicit_target(host, local, required=self.strict)
+            selection = explicit_target(host, local, required=True)
         except ValueError as error:
             raise ToolError(str(error)) from None
         if selection == "local":
             return self.local_target()
         avail, down = self.guarded(self.discover, host)
-        if host:
-            if host in avail:
-                return avail[host]
-            raise ToolError(down.get(host) or f"{host} 不能用")
-        if len(avail) == 1:
-            return next(iter(avail.values()))
-        if avail:
-            raise ToolError(f"有 {len(avail)} 台能用，帶 host 參數指定：{'、'.join(avail)}")
-        raise ToolError("沒有能用的 host：先跑 windows-mcp-hosts up " + self.service + " <host>"
-                        + "".join(f"\n- {why}" for why in down.values()))
+        if host in avail:
+            return avail[host]
+        raise ToolError(down.get(host) or f"{host} 不能用")
 
     def hosts_text(self):
-        local = self.local_hosts()
-        rows = [(h, "local（legacy WSL）", "stdio（舊入口 hostname shortcut）", "-") for h in local[:1]]
+        rows = []
         if sys.platform == "win32" and "local_stdio_windows" in self.svc["proxy"]:
             rows.append(("本機（local:true）", "local", "native stdio（按需）", "已配置，未驗 readiness"))
         rows += [(r[1], r[2], r[3], r[5]) for r in ras.ps_rows(self.service)]
@@ -319,9 +289,8 @@ async def serve(proxy):
         properties = schema.get("properties", {})
         if {"host", "local"} & properties.keys():
             raise ToolError("上游工具有 host/local 路由欄位衝突；停止，不覆蓋上游 schema")
-        host_prop = {**HOST_PROP, "description": "SSH config 的 Host alias；與 local:true 互斥。缺目標先詢問使用者"} if proxy.strict else HOST_PROP
-        schema["properties"] = {**properties, "host": host_prop, "local": LOCAL_PROP}
-        selection = {"oneOf": [{"required": ["host"]}, {"required": ["local"]}]} if proxy.strict else {"not": {"required": ["host", "local"]}}
+        schema["properties"] = {**properties, "host": HOST_PROP, "local": LOCAL_PROP}
+        selection = {"oneOf": [{"required": ["host"]}, {"required": ["local"]}]}
         schema["allOf"] = [*schema.get("allOf", []), selection]
         return tool.model_copy(update={"input_schema": schema})
 
