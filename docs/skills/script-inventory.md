@@ -37,7 +37,7 @@ CUA 相關的列在同一張表，已由 [dotfiles #491](https://github.com/henr
 | `device-access` 的 CUA 分支：`up/ps/down/call cua --local` | Deprecated（移除另開 ticket） | 官方 `cua-driver serve/status/stop/call` | desktop 實測可替代；經原生 launcher 起可能被清掉（dotfiles #486） |
 | `device-access call cua <host>` | Deprecated（移除另開 ticket） | `cua:remote <host> call <tool> [json]` | 有一行任務可替代（dotfiles #497） |
 | `remote-access up/ps/down windows-mcp` | 保留 | 只有零件：`windows-mcp serve`、`tailscale serve`、`ssh -L` | 腳本負責經 sftp 送 key、在登入桌面 session 建 task、起完驗證、記錄連線，都是漏秘密或順序錯就壞的步驟 |
-| `remote-access up/ps/down browser` | 遷移（評估） | `ssh -N -L` 一行加 `playwright-cli attach --cdp`，dotfiles 的〈瀏覽器〉服務卡已寫 | 轉發本身是一行官方指令；腳本另外挑 18000–18099 的 port、記錄多台、檢查 `chrome-agent` task。要驗這些能否改成全域 mise Task |
+| `remote-access up/ps/down browser` | 已遷移（#517） | browser-sop 改用 dotfiles 的 mise 任務 `forward`（`ssh -N -L`，只綁 127.0.0.1）加 `ssh <host> schtasks /run /tn chrome-agent` 和 `playwright-cli attach --cdp` | 自動挑 port、記錄多台、比對是不是那台的 Chrome 不再自動：agent 自己挑 18000–18099 的 port、用 `curl /json/version` 比對。舊指令照停用 ticket 處理 |
 | `remote-access key init/rotate` | 保留 | 沒有 | 產生、送出、換掉 key，key 不經過對話 |
 | `remote-access mcp`（舊 gateway 入口） | 淘汰（候選） | `device-access mcp` | `mcp.yaml` 已改用新入口；舊入口保留省略 host、WSL hostname 的相容行為。gateway 程式（`remote_access_mcp.py`）新入口也用，只淘汰入口 |
 | `remote-access funnel` | 保留 | `tailscale funnel` | 官方指令開得起來，但前景 Funnel 不列在 `tailscale funnel status`、WSL 停不掉 Windows 的 `tailscale.exe`，從公網驗開、驗收要腳本（[reference.md](../../skills/remote-access/reference.md)） |
@@ -101,7 +101,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 1. **舊 `remote-access mcp` 入口標棄用。**
    先查每台機器四個 client 的實際 MCP 設定還有沒有 `remote-access mcp`（不只 `mcp.yaml`，`claude mcp add` 加的 local scope 也要查），
    以及 Windows 原生 `remote-access.exe` 還有誰叫。沒有呼叫端才在 `--help` 與 SKILL.md 標棄用。回復：`mcp.yaml` 改回舊入口。
-2. **`remote-access up/down browser` 能否改成官方 `ssh -L` 加全域 mise Task。**
+2. **`remote-access up/down browser` 能否改成官方 `ssh -L` 加全域 mise Task（#517 已改，實機驗收待做）。**
    比對自動挑 port、多台同時接、`chrome-agent` task 檢查，哪些 Task 表達得了。表達不了的步驟留在腳本，不硬搬。
    驗收：tailnet 內接一台和兩台的獨立 profile，`playwright-cli tab-list` 都看得到分頁，收完沒有殘留轉發。
 3. **`ttyd-serve` 的分享步驟不依賴 skill 腳本。**
