@@ -31,6 +31,10 @@
 
 建立或 amend commit 前，讀 `~/.config/agent-commit/instructions.md`：誰改的誰 commit，每顆 commit 標自己。
 
+## 共用操作
+
+開 port 給別人、轉別台的 port 這類跨機器操作，先看 `mise -C $HOME tasks ls --global`，有對應任務就用 `mise -C $HOME run <任務>`，沒有才自己組指令。
+
 ## Worktree
 
 別人正在用的 worktree 只讀，要動碼就自己開一個：另一個 session 可能住在裡面，`git switch` 會把它的 HEAD 和未提交的檔案帶到你的分支。
