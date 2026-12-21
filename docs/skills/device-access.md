@@ -7,8 +7,8 @@
 | 舊指令 | 新指令 |
 |---|---|
 | `remote-access`／`device-access` 的 `up`、`down`、`ps`、`key`、`config check`（Windows-MCP） | `windows-mcp-hosts` 同名子指令 |
-| `remote-access up browser <host>` | `mise -C $HOME run forward <host> <port>`，做法見 [browser-sop](../../skills/browser-sop/SKILL.md) |
-| `remote-access funnel`、`quick-tunnel` | `mise -C $HOME run share <port>`、`unshare` |
+| `remote-access up browser <host>` | `ssh -N -L 127.0.0.1:<本機 port>:127.0.0.1:<port> <host>`，做法見 [browser-sop](../../skills/browser-sop/SKILL.md) |
+| `remote-access funnel`、`quick-tunnel` | `tailscale funnel <port>`、`cloudflared tunnel --url http://localhost:<port>` |
 | `mcp.yaml` 的 windows-mcp 入口 | `windows-mcp-hosts mcp windows-mcp`（已切換） |
 | CUA：`call cua`、`cua --local`、`mode: herdr` 的 `up`／`ps`／`down` | 已刪；Windows 本機用官方 `cua-driver`，從 Linux 用 `mise -C $HOME run cua:remote <host> up\|ps\|down\|call`，見 [cua.md](../../skills/windows-sop/cua.md) |
 | `device-access devices` | 已刪；SSH alias 看 `~/.ssh/config` |

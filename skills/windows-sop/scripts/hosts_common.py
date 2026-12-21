@@ -1,6 +1,6 @@
 """windows-mcp-hosts 各子命令（up、key）共用的部分：輸出、跑指令、驗證服務開著。
 
-不包 Funnel、quick tunnel（ADR 0009；那兩個用 mise 的 share／unshare）。
+不包 Funnel、quick tunnel（ADR 0009；那兩個用官方的 tailscale funnel／cloudflared tunnel）。
 不是可以直接跑的腳本。入口用 `Path(__file__).resolve().parent` 把這個目錄加進 sys.path 再 import，
 skillshare sync 成 symlink 時也找得到。
 

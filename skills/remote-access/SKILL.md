@@ -1,11 +1,11 @@
 ---
 name: remote-access
-description: Deprecated（保留到移除）。連線改用新路徑：把這台的 port 開給 tailnet 外用 mise 的 share／unshare、轉別台的 port 用 forward、Windows-MCP 的 up／down／ps／key 用 windows-mcp-hosts。同一台、tailnet 內的連線判準與本機 port 總表仍在這裡。
+description: Deprecated（保留到移除）。連線改用新路徑：把這台的 port 開給 tailnet 外用 `tailscale funnel`／`cloudflared tunnel`、轉別台的 port 用 `ssh -N -L`、Windows-MCP 的 up／down／ps／key 用 windows-mcp-hosts。同一台、tailnet 內的連線判準與本機 port 總表仍在這裡。
 ---
 
 # remote-access
 
-這支的 CLI（`remote-access`）已 **Deprecated**，每個子指令印新指令，移除另開 issue：Windows-MCP 的 `up`／`down`／`ps`／`key` 用 `windows-mcp-hosts`，開給 tailnet 外用 `mise -C $HOME run share <port>`／`unshare`，轉別台的 port 用 `mise -C $HOME run forward <host> <port>`。下面的判準與本機 port 總表照舊，是選路用的。給人看的情境和理由在 dotfiles 的 [remote-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/README.md)。
+這支的 CLI（`remote-access`）已 **Deprecated**，每個子指令印新指令，移除另開 issue：Windows-MCP 的 `up`／`down`／`ps`／`key` 用 `windows-mcp-hosts`，開給 tailnet 外用 `tailscale funnel <port>`（失敗改 `cloudflared tunnel --url http://localhost:<port>`），轉別台的 port 用 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:<本機 port>:127.0.0.1:<port> <host>`；都是前景指令，背景跑，kill 即收。下面的判準與本機 port 總表照舊，是選路用的。給人看的情境和理由在 dotfiles 的 [remote-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/README.md)。
 
 ## 判準
 
@@ -38,7 +38,7 @@ description: Deprecated（保留到移除）。連線改用新路徑：把這台
 
 | port | 服務 | 起、收照哪裡 | 開到 tailnet 外 |
 |---|---|---|---|
-| 9222 | Chrome 的 CDP（agent 這台的 headless，或 `forward <host> <port> --local-port 9222` 轉來的那一台），chrome-devtools MCP 寫死連它 | `browser-sop` skill | 不行，沒有驗證 |
+| 9222 | Chrome 的 CDP（agent 這台的 headless，或 `ssh -N -L 127.0.0.1:9222:127.0.0.1:9222 <host>` 轉來的那一台），chrome-devtools MCP 寫死連它 | `browser-sop` skill | 不行，沒有驗證 |
 | 9377 | `playwright-cli show` 的畫面（看 agent 的瀏覽器、接手） | `browser-sop` skill | 不行，沒有驗證 |
 | 9555 | Playwright 插件的 relay（接使用者日常的 Chrome） | `browser-sop` skill（`playwright-extension-attach`） | 只經 `playwright-extension-attach --tunnel` |
 | 1080 | 反向 SOCKS（`ssh -R`，借使用者的網路） | `browser-sop` skill | 不行，沒有驗證 |

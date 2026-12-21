@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """（Deprecated）連到別台的服務，或把本機 port 開到 tailnet 外。
 
-每個子指令執行時印 Deprecated 和新指令（share、unshare、forward、windows-mcp-hosts）；真正移除另有 issue。CUA 用 mise 的 cua:remote。
+每個子指令執行時印 Deprecated 和新指令（tailscale funnel、cloudflared tunnel、ssh -N -L、windows-mcp-hosts）；真正移除另有 issue。CUA 用 mise 的 cua:remote。
 
   remote-access config check [--file <配置>]                       唯讀驗證配置，不連遠端
   remote-access up <服務> <host> …                                 在那台起服務、開 serve、驗證

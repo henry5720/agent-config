@@ -33,10 +33,10 @@ CUA 相關的列在同一張表，已由 [dotfiles #491](https://github.com/henr
 |---|---|---|---|
 | `device-access`／`remote-access config check` | Deprecated（同上） | 沒有 | 驗的是自己的 `services.yaml` 格式 |
 | `remote-access up/ps/down windows-mcp` | Deprecated（印新指令 `windows-mcp-hosts`，移除另開 ticket） | 只有零件：`windows-mcp serve`、`tailscale serve`、`ssh -L` | 腳本負責經 sftp 送 key、在登入桌面 session 建 task、起完驗證、記錄連線，都是漏秘密或順序錯就壞的步驟 |
-| `remote-access up/ps/down browser` | 已遷移（#517） | browser-sop 改用 dotfiles 的 mise 任務 `forward`（`ssh -N -L`，只綁 127.0.0.1）加 `ssh <host> schtasks /run /tn chrome-agent` 和 `playwright-cli attach --cdp` | 自動挑 port、記錄多台、比對是不是那台的 Chrome 不再自動：agent 自己挑 18000–18099 的 port、用 `curl /json/version` 比對。舊指令照停用 ticket 處理 |
+| `remote-access up/ps/down browser` | 已遷移（#517） | browser-sop 改用官方 `ssh -N -L`（只綁 127.0.0.1）加 `ssh <host> schtasks /run /tn chrome-agent` 和 `playwright-cli attach --cdp` | 自動挑 port、記錄多台、比對是不是那台的 Chrome 不再自動：agent 自己挑 18000–18099 的 port、用 `curl /json/version` 比對。舊指令照停用 ticket 處理 |
 | `remote-access key init/rotate` | Deprecated（改用 `windows-mcp-hosts key`） | 沒有 | 產生、送出、換掉 key，key 不經過對話 |
-| `remote-access funnel` | Deprecated（改用 `share`／`unshare`） | `tailscale funnel` | 官方指令開得起來，但前景 Funnel 不列在 `tailscale funnel status`、WSL 停不掉 Windows 的 `tailscale.exe`，從公網驗開、驗收要腳本（[reference.md](../../skills/remote-access/reference.md)） |
-| `remote-access quick-tunnel` | Deprecated（改用 `share`／`unshare`） | `cloudflared tunnel --url` | 同上：收掉後 Windows 的 `cloudflared.exe` 可能還在、公網照樣通，收尾要從公網確認 |
+| `remote-access funnel` | Deprecated | `tailscale funnel` | 官方指令開得起來，但前景 Funnel 不列在 `tailscale funnel status`、WSL 停不掉 Windows 的 `tailscale.exe`，從公網驗開、驗收要腳本（[reference.md](../../skills/remote-access/reference.md)） |
+| `remote-access quick-tunnel` | Deprecated | `cloudflared tunnel --url` | 同上：收掉後 Windows 的 `cloudflared.exe` 可能還在、公網照樣通，收尾要從公網確認 |
 | `windows-mcp-stdio`、`windows-mcp-common.sh` | 保留 | 官方 `windows-mcp serve --transport stdio`（腳本就是叫它） | 從 WSL 叫的 PowerShell 沒有 mise shims 的 PATH，要靠腳本找 exe 的完整路徑 |
 | `windows-mcp-http.ps1` | 保留，查使用狀況 | `windows-mcp serve` 的 HTTP transport | 只給 ssh 不到那台時手動起 server；包了換 key、不印 key、防火牆檢查。呼叫端只剩文件 |
 | `playwright-extension-attach` | 保留 | `playwright-cli attach --extension=chrome` 只接同一台的 Chrome | 腳本把 relay 轉到使用者那台（ssh 或 cloudflared）、不讓帶 token 的網址落地或印出、逾時收乾淨；官方沒有遠端 relay |
@@ -57,7 +57,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 | 執行期狀態 | `~/.config/windows-mcp/auth.env`（key）、`~/.local/state/remote-access/connected`（up 過的機器） |
 | MCP client | `mcp.yaml` 的 `windows-mcp` → `windows-mcp-hosts mcp windows-mcp`，同步到 claude、codex、opencode、pi |
 | 其他工具 | dotfiles 的 `ttyd-serve` 印出 `remote-access funnel open` 讓人照打 |
-| skill 與文件 | browser-sop 用 `forward`、windows-sop 用 `windows-mcp-hosts`，不再叫 `remote-access`；`services.example.yaml`；[docs/skills/device-access.md](device-access.md)；dotfiles `docs/how-to/remote-access/`（README、configuration、native-entry、ttyd-serve、windows-mcp、browser）、`docs/configured-host.md` |
+| skill 與文件 | browser-sop 用 `ssh -N -L`、windows-sop 用 `windows-mcp-hosts`，不再叫 `remote-access`；`services.example.yaml`；[docs/skills/device-access.md](device-access.md)；dotfiles `docs/how-to/remote-access/`（README、configuration、native-entry、ttyd-serve、windows-mcp、browser）、`docs/configured-host.md` |
 | 測試 | 這個 repo 的 `tests/test_device_access.py`、`test_windows_native_mcp.py`、`test_remote_access*.py`、`test_deprecated_entries.py`；dotfiles `script/tests/` 的 native launcher、device entry、`test_remote_access_config.py`、`container.sh`／`e2e.sh` |
 
 ### windows-sop 的腳本

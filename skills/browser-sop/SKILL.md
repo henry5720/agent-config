@@ -16,32 +16,32 @@ description: 接瀏覽器：自己的 headless、使用者的獨立 profile（�
 
 ## 先看使用者在哪
 
-使用者跟你在同一台、tailnet 內還是 tailnet 外，照下面三條判斷。ssh 轉發一律用 `mise -C $HOME run forward <host> <port> [--local-port <本機 port>]`（dotfiles 的全域任務，前景跑、只綁 127.0.0.1，背景跑它，結束那個背景工作就收；缺 ssh 它直接報錯）。判完照這裡接：
+使用者跟你在同一台、tailnet 內還是 tailnet 外，照下面三條判斷。ssh 轉發一律用 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:<本機 port>:127.0.0.1:<port> <host>`（下稱 forward；前景跑，你當背景工作跑它，kill 那個 ssh 就收；只綁 127.0.0.1，因為 CDP 沒有驗證；本機 port 被佔時 ssh 報錯退出，不會換 port）。判完照這裡接：
 
 - **同一台**（你跑在使用者面前那台 Windows，`uname -s` 印 `MINGW*`／`MSYS*`；他可能是 ssh 進來的，不確定就問他）→ 照下面〈同一台 Windows〉。
 - **你跑在 Windows、使用者在別台** → tailnet 內用獨立 profile（照下一條）。一定要插件或使用者在 tailnet 外時，跟使用者說這台接不了，請他從 Linux／macOS 的已配置主機開 session。
 - **tailnet 內** → 讀服務卡〈先挑哪支 Chrome〉決定用哪支，再照那一節做到它寫的「怎麼確認」成立。轉發由使用者在他的個人電腦開；ssh 指令照抄服務卡給他。例外：獨立 profile 在 Windows、你 ssh 得進那台時，照下面〈同時接多台〉（一台也照它）。那台沒有 `chrome-agent` task 時，問使用者要不要建（建了會一直留在他那台），他說好再照服務卡〈獨立 profile〉那段建。
-- **tailnet 外** → 照下面〈接插件〉跑 `--tunnel`，把輸出交給他。插件的 relay 由這支 script 自己開 tunnel，不走 Funnel、quick tunnel（`share`）。
+- **tailnet 外** → 照下面〈接插件〉跑 `--tunnel`，把輸出交給他。插件的 relay 由這支 script 自己開 tunnel，不走 Funnel、quick tunnel（`tailscale funnel`／`cloudflared tunnel`）。
 
 ## 只有你要守的
 
-- **CDP（9222、`forward` 轉來的 port）、9377、1080 沒有驗證，只走 tailnet 內**，`forward` 只綁 127.0.0.1，不要改成別的位址。開到 tailnet 外的只有插件的 relay，而且只經 `playwright-extension-attach --tunnel` 開。
-- **port 被佔就回報**（`forward` 報錯、不換 port；用 `ss -ltnp | grep <port>` 找出是誰），由使用者決定怎麼處理。例外：9222 上是使用者自己開 `-L`／`-R` 轉過來的獨立 profile（`/json/version` 不是 `HeadlessChrome`）時直接用它，不另開 headless。
+- **CDP（9222、forward 轉來的 port）、9377、1080 沒有驗證，只走 tailnet 內**，forward 只綁 127.0.0.1，不要改成別的位址。開到 tailnet 外的只有插件的 relay，而且只經 `playwright-extension-attach --tunnel` 開。
+- **port 被佔就回報**（ssh 報錯、不換 port；用 `ss -ltnp | grep <port>` 找出是誰），由使用者決定怎麼處理。例外：9222 上是使用者自己開 `-L`／`-R` 轉過來的獨立 profile（`/json/version` 不是 `HeadlessChrome`）時直接用它，不另開 headless。
 - **使用者的 Chrome 開新分頁再操作。** 接上他的獨立 profile 或插件後，用 `tab-new <網址>`；他正在看的分頁留給他。插件接上後一樣能開多個分頁（收在同一個分頁群組），用 `tab-list` 確認看得到。
-- **用完收。** 自己開的 headless、`show` 收掉；接使用者的 Chrome 用 `detach`（Chrome 和分頁留給他），tailnet 內再請他關 ssh；`forward` 開的由你結束那個背景工作收。
+- **用完收。** 自己開的 headless、`show` 收掉；接使用者的 Chrome 用 `detach`（Chrome 和分頁留給他），tailnet 內再請他關 ssh；forward 開的由你 kill 那個 ssh 收。
 
 ## 同時接多台
 
-每台各轉到一個本機 port（18000–18099 裡沒被佔的，`ss -ltn` 看；被佔 `forward` 會報錯、不換），所以好幾台的獨立 profile 能同時接。session 名稱一律用那台的 Host（ssh config 的 Host），每個指令都帶 `-s=<host>`，結果就是那台的。每台照這幾步：
+每台各轉到一個本機 port（18000–18099 裡沒被佔的，`ss -ltn` 看；被佔 ssh 會報錯、不換），所以好幾台的獨立 profile 能同時接。session 名稱一律用那台的 Host（ssh config 的 Host），每個指令都帶 `-s=<host>`，結果就是那台的。每台照這幾步：
 
-1. 那台 9222 沒有 Chrome 在聽時叫起它：`ssh <host> schtasks /run /tn chrome-agent`（已經在聽就跳過）。背景跑 `mise -C $HOME run forward <host> 9222 --local-port <port>`，它印 `forward: …` 就是開了。`curl -s --max-time 3 http://127.0.0.1:<port>/json/version` 要有 `webSocketDebuggerUrl`、User-Agent 不是 `HeadlessChrome`，才是那台的 Chrome。
+1. 那台 9222 沒有 Chrome 在聽時叫起它：`ssh <host> schtasks /run /tn chrome-agent`（已經在聽就跳過）。背景跑 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:<port>:127.0.0.1:9222 <host>`，ssh 沒有輸出，以下一句 `curl` 通為準。`curl -s --max-time 3 http://127.0.0.1:<port>/json/version` 要有 `webSocketDebuggerUrl`、User-Agent 不是 `HeadlessChrome`，才是那台的 Chrome。
 2. `playwright-cli -s=<host> attach --cdp=http://127.0.0.1:<port>`。完成條件：`playwright-cli -s=<host> tab-list` 列得出那台的分頁。
 3. 開新分頁做事：`playwright-cli -s=<host> tab-new <網址>`，之後照 `playwright-cli` skill 操作，都帶 `-s=<host>`。
-4. 收：`playwright-cli -s=<host> detach`，再結束那台的 `forward` 背景工作。完成條件：`ss -ltn` 看不到那個 `<port>`，那台的 Chrome 和分頁留給使用者。
+4. 收：`playwright-cli -s=<host> detach`，再 kill 那台的 forward ssh。完成條件：`ss -ltn` 看不到那個 `<port>`，那台的 Chrome 和分頁留給使用者。
 
-一台斷線只影響那個 session，其他台照常用。斷線那台的 playwright-cli 指令不會報錯，會一直卡住（2026-11-29 實測 `tab-list` 卡到 60 秒的外部逾時）：某台的指令卡住或逾時，先 `ssh <host> true` 看那台還在不在，不在就 `timeout 30 playwright-cli -s=<host> detach`（detach 也可能卡住）再結束那台的 `forward`，不重試同一個指令。那台回來後重跑第 1、2 步。
+一台斷線只影響那個 session，其他台照常用。斷線那台的 playwright-cli 指令不會報錯，會一直卡住（2026-11-29 實測 `tab-list` 卡到 60 秒的外部逾時）：某台的指令卡住或逾時，先 `ssh <host> true` 看那台還在不在，不在就 `timeout 30 playwright-cli -s=<host> detach`（detach 也可能卡住）再 kill 那台的 forward ssh，不重試同一個指令。那台回來後重跑第 1、2 步。
 
-**要 chrome-devtools MCP（效能、Lighthouse、heap snapshot、CSS 樣式）查某一台**：chrome-devtools MCP 寫死 `127.0.0.1:9222`，同時只接得到一台。先結束那台原本的 `forward`，再 `mise -C $HOME run forward <host> 9222`（不給 `--local-port`），`/mcp` 重連 chrome-devtools。9222 被佔（這台的 headless、或另一台已經轉到 9222）時 `forward` 報錯，用 `ss -ltnp | grep 9222` 找出是誰、回報，不換 port。查完結束它；要繼續用 playwright-cli 就重新用 `--local-port` 轉、重新 `attach`。
+**要 chrome-devtools MCP（效能、Lighthouse、heap snapshot、CSS 樣式）查某一台**：chrome-devtools MCP 寫死 `127.0.0.1:9222`，同時只接得到一台。先 kill 那台原本的 forward ssh，再背景跑 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9222:127.0.0.1:9222 <host>`，`/mcp` 重連 chrome-devtools。9222 被佔（這台的 headless、或另一台已經轉到 9222）時 ssh 報錯，用 `ss -ltnp | grep 9222` 找出是誰、回報，不換 port。查完結束它；要繼續用 playwright-cli 就重新轉到 18000–18099 的 port、重新 `attach`。
 
 ## 同一台 Windows
 

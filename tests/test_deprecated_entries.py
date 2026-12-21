@@ -14,8 +14,8 @@ NEW = {
     "down": "windows-mcp-hosts down",
     "ps": "windows-mcp-hosts ps",
     "key": "windows-mcp-hosts key",
-    "funnel": "share",
-    "quick-tunnel": "share",
+    "funnel": "tailscale funnel",
+    "quick-tunnel": "cloudflared tunnel",
 }
 REMOTE_SUBS = list(NEW)
 DEVICE_SUBS = ["config", "up", "down", "ps"]
