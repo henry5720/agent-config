@@ -40,19 +40,17 @@ echo "$FAKE_WINHOME${p#C:/Users/me}"
 
 class McpYamlTest(unittest.TestCase):
     def test_stdio_server_points_at_existing_script(self):
-        # 新裝置入口要求明確選機；舊 remote-access 與 WSL adapter 保留，不繞過 gateway。
         text = (ROOT / "mcp.yaml").read_text(encoding="utf-8")
-        self.assertRegex(text, r"windows-mcp:\n    command: device-access\n    args: \[mcp, windows-mcp\]")
-        for entry in ("device-access", "remote-access"):
-            self.assertTrue((ROOT / "skills" / entry / "scripts" / entry).is_file(), entry)
-        services = (ROOT / "skills" / "remote-access" / "services.example.yaml").read_text(encoding="utf-8")
+        self.assertRegex(text, r"windows-mcp:\n    command: windows-mcp-hosts\n    args: \[mcp, windows-mcp\]")
+        self.assertTrue((ROOT / "skills/windows-sop/scripts/windows-mcp-hosts").is_file())
+        services = (ROOT / "skills/windows-sop/services.example.yaml").read_text(encoding="utf-8")
         path = re.search(r"local_stdio: (\S+windows-mcp-stdio)", services).group(1)
         self.assertTrue((ROOT / "skills" / path).is_file(), path)
 
 
 @unittest.skipIf(WINDOWS, "windows-mcp-stdio 在 WSL 跑")
 class WindowsMcpStdioTest(unittest.TestCase):
-    """windows-mcp-stdio：remote-access mcp 走本機時的進入點。找到 mise 裝的 shim 就 exec，找不到叫人去 apply，不是 WSL 就結束。"""
+    """windows-mcp-stdio：windows-mcp-hosts mcp 走本機時的進入點。找到 mise 裝的 shim 就 exec，找不到叫人去 apply，不是 WSL 就結束。"""
 
     def run_stdio(self, wsl=True, installed=True):
         with tempfile.TemporaryDirectory() as tmp:

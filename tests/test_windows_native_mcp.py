@@ -18,10 +18,10 @@ from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills" / "remote-access" / "scripts"
+SCRIPTS = ROOT / "skills" / "windows-sop" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-config = importlib.import_module("remote_access_config")
-gateway = importlib.import_module("remote_access_mcp")
+config = importlib.import_module("hosts_config")
+gateway = importlib.import_module("hosts_mcp")
 
 
 class NativeConfigTest(unittest.TestCase):
@@ -31,7 +31,7 @@ class NativeConfigTest(unittest.TestCase):
         patcher = patch.object(gateway.ras, "state_dir", return_value=Path(state.name))
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.svc = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text(encoding="utf-8"))["services"]["windows-mcp"]
+        self.svc = yaml.safe_load((ROOT / "skills/windows-sop/services.example.yaml").read_text(encoding="utf-8"))["services"]["windows-mcp"]
         self.native = {"command": r"%LOCALAPPDATA%\mise\shims\windows-mcp.exe",
                        "args": ["serve", "--transport", "stdio"]}
 
@@ -42,7 +42,7 @@ class NativeConfigTest(unittest.TestCase):
             fixture.write_text(yaml.safe_dump({"services": {"windows-mcp": self.svc}}), encoding="utf-8")
             env = {**os.environ, "HOME": directory, "USERPROFILE": directory,
                    "REMOTE_ACCESS_SERVICES": str(fixture), "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
-            result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "remote-access"), "config", "check"],
+            result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "windows-mcp-hosts"), "config", "check"],
                                     env=env, cwd=directory, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn("個服務", result.stdout.decode("utf-8"))
@@ -99,13 +99,6 @@ class NativeConfigTest(unittest.TestCase):
                     with self.assertRaises(gateway.ToolError):
                         gateway.Proxy("windows-mcp", svc).pick(None, local=True)
 
-    def test_legacy_default_and_explicit_alias_local_keep_their_meaning(self):
-        target = {"host": "local", "mode": "ssh-forward"}
-        with patch.object(gateway.Proxy, "guarded", return_value=({"local": target}, {})):
-            proxy = gateway.Proxy("windows-mcp", self.svc)
-            self.assertEqual(proxy.pick(None), target)
-            self.assertEqual(proxy.pick("local"), target)
-
     def test_native_environment_errors_are_not_silently_expanded(self):
         with self.assertRaises(config.ConfigError):
             config.native_stdio_config(self.native, environ={})
@@ -141,19 +134,19 @@ class StdioProtocolTest(unittest.TestCase):
                     "NATIVE_FIXTURE_EXE": str(self.exe), "NATIVE_FIXTURE_SCRIPT": str(self.backend)}
         self.env.pop("WSL_INTEROP", None)
         self.env.pop("WINDOWS_MCP_AUTH_KEY", None)
-        data = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text(encoding="utf-8"))
+        data = yaml.safe_load((ROOT / "skills/windows-sop/services.example.yaml").read_text(encoding="utf-8"))
         if os.name == "nt":
             data["services"]["windows-mcp"]["proxy"] = {"local_stdio_windows": {
                 "command": str(self.exe), "args": [str(self.backend), "serve", "--transport", "stdio"]}}
         path = self.root / "services.yaml"
         path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
         self.env["REMOTE_ACCESS_SERVICES"] = str(path)
-        self.entry = self.scripts / "remote-access"
+        self.entry = self.scripts / "windows-mcp-hosts"
         self.args = [str(self.entry), "mcp", "windows-mcp"]
         if os.name != "nt":
             # POSIX 跑相同 gateway 協定／argv seam；真 Windows 在 CI 直接跑未替換的 CLI 與 native adapter。
             harness = self.scripts / "protocol-fixture.py"
-            harness.write_text('import os, anyio\nimport remote_access_mcp as m\n'
+            harness.write_text('import os, anyio\nimport hosts_mcp as m\n'
                                'class Fixture(m.Proxy):\n'
                                ' def local_target(self):\n'
                                '  return {"host":"fixture-local","mode":"local","stdio":'

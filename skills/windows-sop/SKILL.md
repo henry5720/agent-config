@@ -39,7 +39,7 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 
 服務故障、權限或使用者擋下來時停，回報失敗與未驗範圍；要換服務先請使用者決定。都沒裝時問使用者，不自動安裝。CUA 原生 local transport 尚未提供，不能把它當 Windows-MCP 的本機路徑。
 
-新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。要從別台起、收時，照 remote-access 的配置說明加入控制端私人 `services.yaml`；公開的格式範例在 [services.example.yaml](../remote-access/services.example.yaml)。
+新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。要從別台起、收時，加入控制端私人 `services.yaml`；公開的格式範例在 [services.example.yaml](services.example.yaml)，用 `windows-mcp-hosts config check` 驗。
 
 不管哪種，〈[操作時](#操作時)〉都適用。
 
@@ -51,7 +51,7 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 - **別台，ssh 得到那台**（tailnet 內）→ [別台的 agent](#別台的-agent)。
 - **別台，ssh 不到**（agent 在 tailnet 外，要開 Funnel、quick tunnel）→ 照 [reference.md〈ssh 不到那台：手動起 server〉](reference.md#ssh-不到那台手動起-server)。
 
-server 本身的坑（400、307、session）看 [reference.md](reference.md)；連線的坑看 `remote-access` 的 reference.md。
+server 本身的坑（400、307、session）看 [reference.md](reference.md)；連線的坑看 `remote-access` 的 reference.md（Funnel、quick tunnel 的坑）。
 
 ### 第一次安裝
 
@@ -63,18 +63,18 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 ### 別台的 agent
 
-在 agent 這台照 `remote-access`〈服務定義（up／ps／down）〉跑 CLI。那台 Windows 只要有 windows-mcp、ssh、tailscale，不用有 skill 目錄。服務名是 `windows-mcp`；先問使用者的情況（第一次 `--create-task`、客戶機器）和報錯怎麼處理都在那裡。這支只補 windows-mcp 自己的：
+在 agent 這台跑 `scripts/windows-mcp-hosts`（`up`、`ps`、`down`、`key`，參數看 `--help`，起、收的流程寫在 `up`、`down` 的說明）。那台 Windows 只要有 windows-mcp、ssh、tailscale，不用有 skill 目錄。服務名是 `windows-mcp`。第一次在那台建常駐 task 要加 `--create-task`，task 會一直留著，先問使用者；客戶機器在 services.yaml 設 `keep: false`，不加 `--create-task`。這支只補 windows-mcp 自己的：
 
-- **key**：agent 這台第一次用先跑 `remote-access key init`（key 存在 `~/.config/windows-mcp/auth.env`）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
+- **key**：agent 這台第一次用先跑 `windows-mcp-hosts key init`（key 存在 `~/.config/windows-mcp/auth.env`）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
 - **起好之後**：用 `windows-mcp` 的工具、`host` 帶那台，先跑 `Screenshot`。session 裡的 `windows-mcp` 只有 `list_hosts` 時打 `/mcp` 重連一次。
-- **同時接幾台都可以**，全部用同一筆 `windows-mcp`，每次呼叫帶 `host` 分台；`list_hosts` 看接著哪幾台（會連到每一台，有客戶機器時先問）；只看一台用 `remote-access ps windows-mcp <host>`。
-- **key 要作廢**（用聊天訊息交過、懷疑外洩）：`remote-access key rotate`。
+- **同時接幾台都可以**，全部用同一筆 `windows-mcp`，每次呼叫帶 `host` 分台；`list_hosts` 看接著哪幾台（會連到每一台，有客戶機器時先問）；只看一台用 `windows-mcp-hosts ps windows-mcp <host>`。
+- **key 要作廢**（用聊天訊息交過、懷疑外洩）：`windows-mcp-hosts key rotate`。
 - **`找不到 windows-mcp`**：照〈第一次安裝〉。
 
 #### 客戶端設定
 
-- **MCP 設定只有一筆** `windows-mcp`（`mcp.yaml`，`device-access mcp windows-mcp`），所有已配置連線共用，加 host 不改它；舊 `remote-access mcp` 仍可用。remote 每次呼叫從 auth.env 讀 key，`key init`、`rotate` 完不用重開 session；local stdio 不讀 remote key。
-- **收舊設定**：之前用 `claude mcp add` 加過的 local scope 設定（key 原文在裡面），等新的那筆驗證過（`/mcp` 看得到 tools）後，用 `claude mcp remove <名字> -s local` 收掉，再 `remote-access key rotate`。
+- **MCP 設定只有一筆** `windows-mcp`（`mcp.yaml`，`windows-mcp-hosts mcp windows-mcp`），所有已配置連線共用，加 host 不改它。remote 每次呼叫從 auth.env 讀 key，`key init`、`rotate` 完不用重開 session；local stdio 不讀 remote key。
+- **收舊設定**：之前用 `claude mcp add` 加過的 local scope 設定（key 原文在裡面），等新的那筆驗證過（`/mcp` 看得到 tools）後，用 `claude mcp remove <名字> -s local` 收掉，再 `windows-mcp-hosts key rotate`。
 
 ## 操作時
 

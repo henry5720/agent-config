@@ -48,10 +48,10 @@ servers:
     targets: [claude, codex, opencode, pi]
   # 操作 Windows 桌面：一筆 gateway；每次指定 host（SSH alias）或 local:true，互斥，不自動選別台（#192）。
   # 遠端明確 up；本機只有配置 native／WSL stdio 才按需啟動，不猜 hostname、桌面 session 或改選服務。
-  # device-access／舊 remote-access 的平台 launcher 由 dotfiles 部署；Python pins 只引用 source requirements。
-  # 連別台的 key 由 remote-access 每次從 agent 那台的 ~/.config/windows-mcp/auth.env 讀，不進 repo、不進 chezmoi。
+  # windows-mcp-hosts 的平台 launcher 由 dotfiles 部署（#518）；Python pins 只引用 source requirements。
+  # 連別台的 key 由 windows-mcp-hosts 每次從 agent 那台的 ~/.config/windows-mcp/auth.env 讀，不進 repo、不進 chezmoi。
   windows-mcp:
-    command: device-access
+    command: windows-mcp-hosts
     args: [mcp, windows-mcp]
     targets: [claude, codex, opencode, pi]
   # zoho 不放這裡：自訂 Zoho MCP server 的 URL 路徑含 API key，Zoho 要求當密碼保管、不進公開 repo，

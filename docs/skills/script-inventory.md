@@ -62,7 +62,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 | 安裝器（dotfiles） | `home/dot_local/bin/symlink_device-access.tmpl`、`symlink_remote-access.tmpl` 連到 skill 的 entry（沒勾 agent-config 由 `home/.chezmoiignore` 排除）；Windows 由 `home/.chezmoiscripts/run_after_zy-device-entry.ps1.tmpl` 叫 `home/.chezmoitemplates/windows-device-installer.ps1` 與 `windows-device-launcher.cs` 生成原生 exe；CI 在 `.github/workflows/windows-device-entry.yml` |
 | 私人配置（dotfiles） | `home/dot_config/private_remote-access/private_services.yaml.tmpl`（解密 `.remote-access-services.age`，部署到 `~/.config/remote-access/services.yaml`） |
 | 執行期狀態 | `~/.config/windows-mcp/auth.env`（key）、`~/.local/state/remote-access/connected`（up 過的機器） |
-| MCP client | `mcp.yaml` 的 `windows-mcp` → `device-access mcp windows-mcp`，同步到 claude、codex、opencode、pi |
+| MCP client | `mcp.yaml` 的 `windows-mcp` → `windows-mcp-hosts mcp windows-mcp`，同步到 claude、codex、opencode、pi |
 | 其他工具 | dotfiles 的 `ttyd-serve` 印出 `remote-access funnel open` 讓人照打 |
 | skill 與文件 | browser-sop、windows-sop 叫 `remote-access up/down`；`services.example.yaml`；[docs/skills/device-access.md](device-access.md)；dotfiles `docs/how-to/remote-access/`（README、configuration、native-entry、ttyd-serve、windows-mcp、browser）、`docs/configured-host.md` |
 | 測試 | 這個 repo 的 `tests/test_device_*.py`、`test_native_mcp.py`、`test_remote_access*.py`、`test_cua_*.py`；dotfiles `script/tests/` 的 native launcher、device entry、`test_remote_access_config.py`、`container.sh`／`e2e.sh` |

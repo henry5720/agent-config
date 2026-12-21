@@ -6,7 +6,7 @@
 
 | 項目 | 新入口 | 保留的部分 |
 |---|---|---|
-| MCP server key | 仍叫 windows-mcp，command 改 device-access | 同一筆 gateway、原上游工具與 host 欄位 |
+| MCP server key | 仍叫 windows-mcp，command 改 windows-mcp-hosts（#206 起，gateway 搬到 windows-sop） | 同一筆 gateway、原上游工具與 host 欄位 |
 | 每次選機 | host 或 local:true，缺失／雙填不執行 | host 永遠是 SSH alias，真的 alias local 也不改意義 |
 | 舊命令 | remote-access 仍可用 | 僅舊入口保留唯一 host 可省略與 WSL hostname shortcut |
 | 配置／state／key／task | 沒有搬家 | 沿用既有私人 services.yaml 與連線記錄 |

@@ -1,6 +1,6 @@
-"""remote-access mcp：一個 MCP 入口，工具帶 host 轉發到 up 過的機器。
+"""windows-mcp-hosts mcp：一個 MCP 入口，工具帶 host 轉發到 up 過的機器。
 
-用真的 MCP client（mcp 套件）經 stdio 連 `remote-access mcp windows-mcp`，所以 initialize、tools/list、tools/call
+用真的 MCP client（mcp 套件）經 stdio 連 `windows-mcp-hosts mcp windows-mcp`，所以 initialize、tools/list、tools/call
 都走真的協定。上游換成假的 MCP server（FAKE_UPSTREAM，streamable HTTP 帶 key 檢查，或 stdio）；
 ssh、curl 沿用 test_remote_access 的假指令。forward 的機器用 fake_up 直接寫 up 會留下的記錄
 （connected、<服務>-<host>.json、假 ssh 的 master 檔），再把假 server 開在記下的本機 port 上，當成 ssh 轉過來的。
@@ -19,7 +19,7 @@ import anyio
 import yaml
 from mcp import Client, StdioServerParameters
 
-from test_remote_access import ENTRY, SERVE_KEY, SERVICES, UP, DOWN, PS, ServeFixture, free_port
+from test_windows_mcp_hosts import ENTRY, SERVE_KEY, SERVICES, UP, DOWN, PS, ServeFixture, free_port
 
 MCP_CMD = [sys.executable, str(ENTRY), "mcp", "windows-mcp"]
 
@@ -129,7 +129,7 @@ class McpTest(ServeFixture):
         return port
 
     def mcp(self, fn):
-        """開一個 MCP client 經 stdio 連 remote-access mcp windows-mcp，跑 fn(client)。"""
+        """開一個 MCP client 經 stdio 連 windows-mcp-hosts mcp windows-mcp，跑 fn(client)。"""
         async def main():
             async with Client(StdioServerParameters(command=MCP_CMD[0], args=MCP_CMD[1:], env=self.env),
                               mode="legacy", cache=None) as c:
@@ -171,14 +171,13 @@ class McpTest(ServeFixture):
         self.env["FAKE_ONLY_HOST"] = "box"
 
         async def run(c):
-            return [await c.call_tool("whoami", a) for a in ({"host": "laptop"}, {"host": "box"}, {})]
+            return [await c.call_tool("whoami", a) for a in ({"host": "laptop"}, {"host": "box"})]
 
-        laptop, box, default = self.mcp(run)
+        laptop, box = self.mcp(run)
         self.assertTrue(laptop.is_error)
         self.assertIn("laptop：ssh 連不上", self.text(laptop))
-        self.assertIn("remote-access up windows-mcp laptop", self.text(laptop))
+        self.assertIn("windows-mcp-hosts up windows-mcp laptop", self.text(laptop))
         self.assertEqual((box.is_error, self.text(box)), (False, "box"))
-        self.assertEqual(self.text(default), "box")  # 只剩一台能用：不填 host 就是它
 
     def test_hung_host_does_not_hold_up_calls_to_another(self):
         self.fake_up("box")
@@ -222,13 +221,12 @@ class McpTest(ServeFixture):
     def test_host_left_out(self):
         result = self.call("whoami")
         self.assertTrue(result.is_error)
-        self.assertIn("沒有能用的 host：先跑 remote-access up windows-mcp <host>", self.text(result))
+        self.assertIn("請指定 host（SSH alias）或 local:true", self.text(result))
         self.fake_up("box")
-        self.assertEqual(self.text(self.call("whoami")), "box")
-        self.fake_up("laptop")
-        result = self.call("whoami")
+        result = self.call("whoami")  # 只有一台能用也不替你選
         self.assertTrue(result.is_error)
-        self.assertIn("有 2 台能用，帶 host 參數指定：box、laptop", self.text(result))
+        self.assertIn("請指定 host", self.text(result))
+        self.assertEqual(self.text(self.call("whoami", host="box")), "box")
 
     def test_host_not_up_or_unknown_says_what_to_do(self):
         self.fake_up("box")
@@ -237,7 +235,7 @@ class McpTest(ServeFixture):
             return [await c.call_tool("whoami", {"host": h}) for h in ("other-box", "nope")]
 
         not_up, unknown = self.mcp(run)
-        self.assertIn("other-box 還沒 up：先跑 remote-access up windows-mcp other-box", self.text(not_up))
+        self.assertIn("other-box 還沒 up：先跑 windows-mcp-hosts up windows-mcp other-box", self.text(not_up))
         self.assertIn("不認得的 host：nope", self.text(unknown))
         self.assertTrue(not_up.is_error and unknown.is_error)
 
@@ -291,36 +289,37 @@ class McpTest(ServeFixture):
         ps = self.bin / "powershell.exe"
         ps.write_text("#!/bin/sh\nexit 0\n")
         ps.chmod(0o755)
-        self.env["FAKE_LOCAL_HOST"] = "laptop"
+        (self.bin / "wslpath").write_text("#!/bin/sh\nexit 0\n")
+        (self.bin / "wslpath").chmod(0o755)
+        self.env["WSL_INTEROP"] = "1"
         self.fake_up("box")
 
         async def run(c):
             tools = (await c.list_tools()).tools
-            return tools, [await c.call_tool("whoami", {"host": "laptop"}) for _ in range(2)], \
-                await c.call_tool("Screenshot", {"host": "laptop"}), await c.call_tool("list_hosts", {})
+            return tools, [await c.call_tool("whoami", {"local": True}) for _ in range(2)], \
+                await c.call_tool("Screenshot", {"local": True}), await c.call_tool("list_hosts", {})
 
         tools, calls, shot, hosts = self.mcp(run)
         self.assertIn("whoami", [t.name for t in tools])
         self.assertEqual([self.text(r) for r in calls], ["local-desktop"] * 2)
         self.assertEqual(shot.content[0].data, png("local-desktop"))
         self.assertEqual((Path(self.tmp.name) / "local-starts").read_text().count("x"), 1)  # stdio 留著重用
-        self.assertRegex(self.text(hosts), r"laptop\s+local")
         self.assertRegex(self.text(hosts), r"box\s+ssh-forward")
-        # 本機加一台 up 的：不填 host 就不知道是哪台
-        self.assertIn("有 2 台能用", self.text(self.call("whoami")))
 
     def test_local_stdio_that_died_is_started_again(self):
         ps = self.bin / "powershell.exe"
         ps.write_text("#!/bin/sh\nexit 0\n")
         ps.chmod(0o755)
-        self.env["FAKE_LOCAL_HOST"] = "laptop"
+        (self.bin / "wslpath").write_text("#!/bin/sh\nexit 0\n")
+        (self.bin / "wslpath").chmod(0o755)
+        self.env["WSL_INTEROP"] = "1"
 
         async def run(c):
-            return await c.call_tool("crash", {}), await c.call_tool("whoami", {})
+            return await c.call_tool("crash", {"local": True}), await c.call_tool("whoami", {"local": True})
 
         crashed, again = self.mcp(run)
         self.assertTrue(crashed.is_error)
-        self.assertIn("laptop（local）呼叫 crash 失敗", self.text(crashed))
+        self.assertIn("本機（local:true）（local）呼叫 crash 失敗", self.text(crashed))
         self.assertEqual(self.text(again), "local-desktop")
         self.assertEqual((Path(self.tmp.name) / "local-starts").read_text().count("x"), 2)
 
@@ -332,7 +331,7 @@ class McpTest(ServeFixture):
     def test_service_without_proxy_is_refused(self):
         code, out = self.run_cli([sys.executable, str(ENTRY), "mcp", "browser"])
         self.assertEqual(code, 1, out)
-        self.assertIn("browser 不能用 remote-access mcp", out)
+        self.assertIn("browser 不能用 windows-mcp-hosts mcp", out)
         self.assertIn("windows-mcp", out)
 
 

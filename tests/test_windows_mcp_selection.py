@@ -1,37 +1,11 @@
-"""device-access 的真 stdio 協定；Windows 直接跑新入口，POSIX 沿用可控 transport harness。"""
-import json
-import os
-import shutil
+"""windows-mcp-hosts mcp 的選機規則（真 stdio 協定）：host、local:true 恰好給一個，不然在連線前就拒絕。"""
 import unittest
-from pathlib import Path
 
 import jsonschema
-import test_native_mcp as native
-
-ENTRY = native.ROOT / "skills/device-access/scripts/device-access"
+import test_windows_native_mcp as native
 
 
 class DeviceProtocolTest(native.StdioProtocolTest):
-    def setUp(self):
-        super().setUp()
-        shared = self.root / "source 空 白" / "skills" / "remote-access" / "scripts"
-        shared.parent.mkdir(parents=True)
-        self.scripts.rename(shared)
-        self.scripts = shared
-        entry = shared.parents[1] / "device-access/scripts/device-access"
-        self.assertEqual(entry.parents[2] / "remote-access/scripts", shared)
-        entry.parent.mkdir(parents=True)
-        shutil.copyfile(ENTRY, entry)
-        if os.name == "nt":
-            self.args = [str(entry), "mcp", "windows-mcp"]
-        else:
-            harness = shared / "protocol-fixture.py"
-            text = harness.read_text(encoding="utf-8")
-            text = text.replace('m.ras.load_services()["windows-mcp"]))',
-                                'm.ras.load_services()["windows-mcp"],strict=True))')
-            harness.write_text(text, encoding="utf-8")
-            self.args = [str(harness)]
-
     def test_missing_invalid_or_double_selection_never_executes(self):
         async def run(c):
             await c.list_tools()
