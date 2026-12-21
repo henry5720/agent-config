@@ -68,7 +68,7 @@ _Avoid_: 把 SSH alias 一律當實體裝置
 _Avoid_: 把所有裝置都叫 SSH host
 
 **服務**:
-裝置上提供操作能力的程式，例如 Windows-MCP 或 CUA；不同服務保留各自的呼叫介面。
+定義見 dotfiles 的 [GLOSSARY〈服務〉](https://github.com/henry5720/dotfiles/blob/main/GLOSSARY.md)。這裡的例子是 Windows-MCP、CUA；不同服務保留各自的呼叫介面。
 _Avoid_: 通用 backend 操作 API
 
 **連線方式**:
