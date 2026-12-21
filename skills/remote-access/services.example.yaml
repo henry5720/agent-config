@@ -75,7 +75,7 @@ services:
     mcp_local_port: 9222
   cua:
     # Cua Driver（windows-sop 的 cua.md）。沒有 port：一般權限的常駐程式拒絕 ssh 來的呼叫，
-    # 改在那台 herdr 的 pane 裡跑。做法在 scripts/remote_access_cua.py
+    # 改在那台 herdr 的 pane 裡跑。做法在 mise 的 cua:remote；remote-access 不處理這筆
     mode: herdr
     # 原生 Windows 本機 CUA 的獨立 opt-in，缺省 false；只准此 base，不准 hosts override。
     # 與 Windows-MCP proxy.local_stdio_windows 無關；不會授權其他服務或 SSH alias local。

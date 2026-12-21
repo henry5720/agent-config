@@ -31,7 +31,7 @@ verify.same_as_host 是 JSON 欄位名稱：這台經轉發打到的那個欄位
 那台查不到值（ssh 斷、逾時）時是「比對不了」：轉發留著、exit 1，不當成接錯。
 stop.keep_running 的服務 down 只關轉發，服務留在那台（browser 的 Chrome 和分頁留給使用者）。
 
-mode: herdr 的服務（cua）沒有 port：up、down、ps 的做法和 `remote-access call` 在 remote_access_cua.py。
+mode: herdr 的服務（cua）不在這支：用 mise 全域任務 cua:remote。
 
 ps：查這台 up 過的（服務、host）：up 成功時記到 ~/.local/state/remote-access/connected，down 收乾淨時刪掉。
 記錄只決定查哪幾台，在不在跑照樣即時查（tailscale-serve 模式查那台的 serve 狀態、port 有沒有在聽；ssh-forward 模式查 ssh -O check），
@@ -107,7 +107,7 @@ def svc_mcp(svc):
 
 
 def say_mcp(svc, url, key_env, host):
-    # services.yaml 的 mcp 寫死名稱：stdio 的 MCP（chrome-devtools、remote-access mcp）在 mcp.yaml 沒有 url 可以對
+    # services.yaml 的 mcp 寫死名稱：stdio 的 MCP（chrome-devtools、windows-mcp-hosts mcp）在 mcp.yaml 沒有 url 可以對
     name = svc_mcp(svc) or mcp_name(url)
     if not name and svc.get("mcp_local_port"):
         want = svc["mcp_local_port"]
@@ -422,8 +422,6 @@ def resolve(args):
     svc["name"] = args.service
     if svc.get("mode") not in PS_BY_MODE:
         die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 {'、'.join(PS_BY_MODE)}")
-    if svc["mode"] == "herdr":
-        return {**svc, "verify": {"path": ""}}  # 沒有 port、task；remote_access_cua 只用到 mode
     if svc["mode"] == "ssh-forward":
         if not svc.get("local_port"):
             die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 remote-access 的本機 port 總表）")
@@ -527,8 +525,6 @@ def export_key(key_env, key=None):
 
 def cmd_up(args):
     svc = resolve(args)
-    if svc["mode"] == "herdr":
-        return cua().cmd_up(args)
     keyed = "key" in svc
     key_env = (args.key_env or svc["key"]["env"]) if keyed else None
     if keyed and not ENV_NAME_RE.fullmatch(key_env):
@@ -679,8 +675,6 @@ def cannot_compare(args, svc, key_env):
 
 def cmd_down(args):
     svc = resolve(args)
-    if svc["mode"] == "herdr":
-        return cua().cmd_down(args)
     if args.dry_run and svc["keep_running"]:
         say(f"[dry-run] {args.host}：只關 ssh 轉發，{svc['match']}（聽 {svc['port']}）留在那台")
         return
@@ -697,8 +691,6 @@ def cmd_down(args):
 
 
 def ps_verify(host, svc, base, key_env=None):
-    if svc["mode"] == "herdr":
-        return "在跑"  # ps 不進 pane 呼叫 tool，只看常駐程式在不在
     if "key" in svc:
         key_env = key_env or svc["key"]["env"]
         if not export_key(key_env):
@@ -735,13 +727,7 @@ def ps_forward(svc, host):
     return base, "在跑但轉發沒開"
 
 
-def cua():
-    """mode: herdr 的做法。那支 import 這支，所以用到才載入。"""
-    import remote_access_cua
-    return remote_access_cua
-
-
-PS_BY_MODE = {"tailscale-serve": ps_serve, "ssh-forward": ps_forward, "herdr": lambda svc, host: cua().ps_state(host)}
+PS_BY_MODE = {"tailscale-serve": ps_serve, "ssh-forward": ps_forward}
 
 
 def running(service=None, host=None):
@@ -777,7 +763,7 @@ PS_HEADER = ("服務", "host", "mode", "網址或本機 port", "MCP", "驗證")
 
 
 def ps_rows(service=None, host=None, key_env=None):
-    """ps 的表格內容（不含標題），remote-access mcp 的 list_hosts 也用這份。"""
+    """ps 的表格內容（不含標題），windows-mcp-hosts mcp 的 list_hosts 也用這份。"""
     rows = []
     for name, h, svc, base, note in running(service, host):
         url = base + svc["verify"].get("path", "/")
@@ -807,9 +793,6 @@ def cmd_ps(args):
 
 
 def main(argv, prog):
-    if "--local" in argv:
-        from remote_access_cua_local import main as local_cua
-        return local_cua(argv, prog)
     cmd = prog.split()[-1]
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.split("\n\n")[0])
     try:
@@ -817,14 +800,12 @@ def main(argv, prog):
     except ValueError as error:
         parser.error(str(error))
     if cmd == "ps":
-        parser.add_argument("--local", action="store_true", help="（Deprecated，改用官方 cua-driver）cua --local：原生 Windows 以官方 CLI 管理自有服務；不提供 SSH host")
         parser.add_argument("service", nargs="?", help="只查這個服務（預設全部）")
         parser.add_argument("host", nargs="?", help="只查這台（預設 ssh config 的全部 host）")
         parser.add_argument("--key-env", help="驗證改用 auth.env 裡這個變數名的 key（同 up 的 --key-env；預設看 services.yaml 的 key.env）")
         args = parser.parse_args(argv)
         sys.stdout.reconfigure(line_buffering=True)
         return cmd_ps(args)
-    parser.add_argument("--local", action="store_true", help="（Deprecated，改用官方 cua-driver）cua --local：取代 SSH host；須 cua.local_windows:true 與非提權 active 登入 session")
     parser.add_argument("service", help="services.yaml 裡的服務名稱")
     parser.add_argument("host", help="ssh config 的 Host")
     parser.add_argument("--dry-run", action="store_true", help="只印要做什麼，不連那台")

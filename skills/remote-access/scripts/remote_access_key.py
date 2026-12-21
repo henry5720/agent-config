@@ -56,7 +56,7 @@ def cmd_init(args):
         die(f"{path} 已經有 {args.key_env}，不覆蓋：懷疑外洩用 remote-access key rotate；真的要蓋掉加 --force")
     save_key(path, lines, args.key_env, new_key())
     say(f"{args.key_env} 已存到 {path}（600，沒有印出來）")
-    say("remote-access mcp 下次呼叫就從這個檔讀到，不用重開 session")
+    say("windows-mcp-hosts mcp 下次呼叫就從這個檔讀到，不用重開 session")
 
 
 def cmd_rotate(args):
@@ -81,7 +81,7 @@ def cmd_rotate(args):
         except SystemExit as e:
             if e.code:
                 failed.append((name, host))
-    say("remote-access mcp 下次呼叫就讀到新 key，不用重開 session")
+    say("windows-mcp-hosts mcp 下次呼叫就讀到新 key，不用重開 session")
     if failed:
         die("這幾台沒同步到，舊 key 可能還能用：" + "；".join(
             f"remote-access up {s} {h} --key-env {args.key_env}" for s, h in failed))

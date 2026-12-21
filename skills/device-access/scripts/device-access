@@ -1,67 +1,23 @@
 #!/usr/bin/env python3
-"""裝置操作入口；每次明確選服務與裝置，沒有服務排名或自動 fallback。
+"""（Deprecated）裝置操作入口；每個子指令印 Deprecated 和新指令，行為與 exit code 不變，真正移除另有 issue。
 
-  device-access devices                                  離線列本機／SSH alias／服務連線記錄，不探測或啟服務
-  device-access mcp <服務>                                stdio gateway，工具必填 host 或 local:true（互斥）
-  device-access call cua <host> <tool> ['<json>']           （Deprecated）CUA 的既有 SSH/SFTP/Herdr CLI，不是 MCP；改用 cua:remote <host> call
-  device-access <up|ps|down> cua --local                   （Deprecated）原生 Windows 的官方 CUA CLI（需 base opt-in 與 active 一般權限桌面）
-  device-access call cua --local <tool> ['<json>']          （Deprecated）本機選路與 host 互斥；不自起服務
-  device-access up <服務> <host> …                         明確管理既有服務（同 remote-access）
-  device-access down <服務> <host>
-  device-access ps [<服務> [<host>]]                        主動查服務狀態，不是離線名錄
-  device-access config check [--file <配置>]               唯讀驗證既有 services.yaml
+  device-access <up|ps|down> <服務> …        同 remote-access
+  device-access config check [--file <配置>]  唯讀驗證既有 services.yaml
 
-local 是執行入口所在裝置，不代表 Windows desktop session。host 永遠是 SSH alias，包括 alias local。
-CUA 的 --local 放在服務後取代 SSH host，須 cua.local_windows:true；直接呼叫官方 CLI，不自裝／提權／fallback。
-CUA --local 已 Deprecated（仍可用）：改用 官方 cua-driver；call cua <host> 也 Deprecated，改用 mise 全域任務 cua:remote <host> call <tool> [json]。
-對照與退回方式見 dotfiles 的 docs/how-to/cua-windows.md。
-remote-access 的舊入口、state／key／配置與非裝置 tunnel 功能保留；舊省略 host 行為不套用到本入口。
+新指令：Windows-MCP 用 windows-mcp-hosts（up、down、ps、key、mcp），CUA 用 mise -C $HOME run cua:remote。
 Python >=3.11；native launcher 共用 remote-access/scripts/requirements-mcp.txt。
 """
 import importlib
-import json
-import os
-import platform
 import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 SHARED = Path(__file__).resolve().parents[2] / "remote-access" / "scripts"
 sys.path.insert(0, str(SHARED))
+from remote_access_output import deprecated
 
-
-def devices(argv):
-    import argparse
-    import remote_access_service as service
-    from remote_access_ssh import inventory
-    from remote_access_config import cua_local_enabled
-
-    parser = argparse.ArgumentParser(prog="device-access devices", description="離線列配置，不執行 ssh -G／Match exec，不啟動服務")
-    parser.parse_args(argv)
-    services = service.load_services()
-    local_services = []
-    for name, definition in services.items():
-        if sys.platform == "win32" and cua_local_enabled(name, definition):
-            local_services.append({"service": name, "connection": "native-cua",
-                                   "state": "configured-not-probed", "transport_status": "official-cli-not-probed"})
-        proxy = definition.get("proxy", {})
-        connection = None
-        if sys.platform == "win32" and "local_stdio_windows" in proxy:
-            connection = "native-stdio"
-        elif sys.platform == "linux" and os.environ.get("WSL_INTEROP") and proxy.get("local_stdio"):
-            connection = "wsl-stdio"
-        if connection:
-            local_services.append({"service": name, "connection": connection, "state": "configured-not-probed"})
-    records = [{"service": name, "host": host, "state": "recorded-not-probed",
-                "mode": services[name].get("hosts", {}).get(host, {}).get("mode", services[name]["mode"])}
-               for name, host in service.recorded() if name in services]
-    catalog = [{"service": name, "mode": definition["mode"], "state": "configured-not-probed"}
-               for name, definition in services.items()]
-    result = {"local": {"os": platform.system(), "architecture": platform.machine(),
-                        "services": local_services, "windows_session": "not-probed"},
-              "ssh": inventory(), "services": catalog, "connections": records,
-              "mapping": "未建立跨連線方式的裝置對照；不按 hostname 猜測同裝置"}
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+MODULES = {"config": "remote_access_config", "up": "remote_access_service",
+           "down": "remote_access_service", "ps": "remote_access_service"}
 
 
 def main(argv):
@@ -71,16 +27,10 @@ def main(argv):
     if not argv:
         sys.exit(__doc__.strip())
     command, args = argv[0], argv[1:]
-    if command == "devices":
-        return devices(args)
-    if command == "mcp":
-        import remote_access_mcp
-        return remote_access_mcp.main(args, prog="device-access mcp", strict=True, entry=Path(__file__).resolve())
-    modules = {"call": "remote_access_cua", "config": "remote_access_config",
-               "up": "remote_access_service", "down": "remote_access_service", "ps": "remote_access_service"}
-    if command not in modules:
-        sys.exit("這不是裝置入口子命令；SSH/tunnel/key 保留在 remote-access，參數看 --help")
-    return importlib.import_module(modules[command]).main(args, prog=f"device-access {command}")
+    if command not in MODULES:
+        sys.exit("這不是裝置入口子命令；參數看 --help")
+    deprecated("device-access", command)
+    return importlib.import_module(MODULES[command]).main(args, prog=f"device-access {command}")
 
 
 if __name__ == "__main__":

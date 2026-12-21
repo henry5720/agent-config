@@ -1,4 +1,4 @@
-"""新裝置入口明確選機；SSH 名錄只讀 Include，不執行條件指令。"""
+"""SSH 名錄只讀 Include，不執行條件指令；device-access 的 config check 跟 remote-access 共用。"""
 import importlib
 import json
 import os
@@ -9,47 +9,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills/remote-access/scripts"
 ENTRY = ROOT / "skills/device-access/scripts/device-access"
 sys.path.insert(0, str(SCRIPTS))
-import remote_access_mcp as gateway
-
-
-class DeviceRouteTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        p = patch.object(gateway.ras, "state_dir", return_value=Path(self.tmp.name))
-        p.start()
-        self.addCleanup(p.stop)
-        self.svc = yaml.safe_load((ROOT / "skills/remote-access/services.example.yaml").read_text(encoding="utf-8"))["services"]["windows-mcp"]
-
-    def test_device_entry_is_separate_and_legacy_stays(self):
-        self.assertTrue(ENTRY.is_file())
-        self.assertTrue((SCRIPTS / "remote-access").is_file())
-
-    def test_missing_target_never_discovers_or_selects_a_sole_remote(self):
-        with patch.object(gateway.Proxy, "guarded", side_effect=AssertionError("不可代選")):
-            with self.assertRaises(gateway.ToolError):
-                gateway.Proxy("windows-mcp", self.svc, strict=True).pick(None)
-
-    def test_new_entry_never_uses_legacy_hostname_heuristic(self):
-        with patch.object(gateway.ras, "ssh_hosts", side_effect=AssertionError("不可猜 alias")), \
-                patch.object(gateway.socket, "gethostname", side_effect=AssertionError("不可猜 hostname")):
-            self.assertEqual(gateway.Proxy("windows-mcp", self.svc, strict=True).local_hosts(), [])
-
-    def test_same_hostname_does_not_authorize_a_different_ssh_alias(self):
-        proxy = gateway.Proxy("windows-mcp", self.svc, strict=True)
-        with patch.object(gateway.ras, "ssh_hosts", return_value=["desk-a", "desk-b"]), \
-                patch.object(gateway.ras, "recorded", return_value=[("windows-mcp", "desk-a")]), \
-                patch.object(gateway.ras, "ssh_hostname", side_effect=AssertionError("不可按 hostname 合併")), \
-                patch.object(gateway.ras, "running", side_effect=AssertionError("尚未 up 不可連線")):
-            available, down = proxy.discover("desk-b")
-        self.assertEqual(available, {})
-        self.assertIn("還沒 up", down["desk-b"])
 
 
 class SshInventoryTest(unittest.TestCase):
@@ -130,30 +93,6 @@ class DeviceCliTest(unittest.TestCase):
             result = self.cli(entry, "config", "check", "--file", str(self.config))
             self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.config.read_bytes(), before)
-
-    def test_passive_devices_never_evaluates_match_exec_or_claims_mapping(self):
-        ssh = self.home / ".ssh"
-        ssh.mkdir()
-        sentinel = self.home / "should-not-exist"
-        (ssh / "config").write_text(f'Host local desk\nMatch exec "touch {sentinel}"\n', encoding="utf-8")
-        result = self.cli(ENTRY, "devices")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual(data["ssh"]["aliases"], ["local", "desk"])
-        self.assertTrue(data["ssh"]["warnings"])
-        self.assertIn("未建立", data["mapping"])
-        self.assertEqual(data["connections"], [])
-        self.assertFalse(sentinel.exists())
-
-    def test_tunnels_stay_in_remote_access_and_cua_local_is_not_claimed(self):
-        result = self.cli(ENTRY, "funnel", "--help")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("remote-access", result.stderr)
-        result = self.cli(SCRIPTS / "remote-access", "funnel", "--help")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        result = self.cli(ENTRY, "call", "cua", "--local", "list_windows")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse((self.home / ".remote-access-cua").exists())
 
 
 if __name__ == "__main__":
