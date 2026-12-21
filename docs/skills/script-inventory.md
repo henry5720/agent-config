@@ -65,7 +65,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 | MCP client | `mcp.yaml` 的 `windows-mcp` → `windows-mcp-hosts mcp windows-mcp`，同步到 claude、codex、opencode、pi |
 | 其他工具 | dotfiles 的 `ttyd-serve` 印出 `remote-access funnel open` 讓人照打 |
 | skill 與文件 | browser-sop、windows-sop 叫 `remote-access up/down`；`services.example.yaml`；[docs/skills/device-access.md](device-access.md)；dotfiles `docs/how-to/remote-access/`（README、configuration、native-entry、ttyd-serve、windows-mcp、browser）、`docs/configured-host.md` |
-| 測試 | 這個 repo 的 `tests/test_device_*.py`、`test_native_mcp.py`、`test_remote_access*.py`、`test_cua_*.py`；dotfiles `script/tests/` 的 native launcher、device entry、`test_remote_access_config.py`、`container.sh`／`e2e.sh` |
+| 測試 | 這個 repo 的 `tests/test_device_*.py`、`test_windows_native_mcp.py`、`test_remote_access*.py`、`test_cua_*.py`；dotfiles `script/tests/` 的 native launcher、device entry、`test_remote_access_config.py`、`container.sh`／`e2e.sh` |
 
 ### windows-sop 的腳本
 
@@ -74,7 +74,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 | 外部工具 | WSL 的 `powershell.exe`、Windows 的 `windows-mcp`（dotfiles `tool-table.yaml` 用 mise 的 `pipx:windows-mcp` 裝） |
 | 呼叫端 | `windows-mcp-stdio` ← `services.yaml` 的 `proxy.local_stdio` ← `remote_access_mcp.py`；`windows-mcp-http.ps1` 只有 [reference.md](../../skills/windows-sop/reference.md) 的手動流程 |
 | 文件 | dotfiles `docs/how-to/windows-skills.md` |
-| 測試 | `tests/test_windows_access.py`、`test_remote_access_mcp.py` |
+| 測試 | `tests/test_windows_access.py`、`test_windows_mcp_hosts_mcp.py` |
 
 ### playwright-extension-attach
 
