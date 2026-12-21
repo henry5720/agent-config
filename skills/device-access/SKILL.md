@@ -12,7 +12,7 @@ description: 裝置操作：選定要操作哪台與哪個服務，列本機／S
 1. 依使用者指定確認兩件事：哪個裝置、哪個服務。沒有指定或有歧義先問；只剩一台遠端可用也不是「本機」。服務不可用就回報，不自行換服務或裝置。
 2. 需要名錄時跑 `device-access devices`：離線讀本機環境、SSH config／Include 與既有連線記錄，不執行 Match exec、不探測或啟服務。`configured-not-probed`／`recorded-not-probed` 不是 ready，也不是啟動授權；條件式 Include 的 alias 只是候選。
 3. 本機是執行入口所在裝置；Windows session 是另一件事。在原生 Windows 或有 interop 的 WSL 可有 Windows 本機 stdio；一般 Linux 不會因某台 Windows 在線就成為那台的 local。SSH alias 只用於 SSH，HTTP／stdio 不需強造 alias；跨連線方式的同裝置 mapping 未知就明說。
-4. 依工作與服務的工具描述選擇，沒有固定排名／每用途預設：GUI／Windows session 的條件與操作守則讀 `windows-access`；使用者指定 Windows-MCP 就走下面 MCP，指定 CUA 就讀 [CUA 分支](#cua)。
+4. 依工作與服務的工具描述選擇，沒有固定排名／每用途預設：GUI／Windows session 的條件與操作守則讀 `windows-sop`；使用者指定 Windows-MCP 就走下面 MCP，指定 CUA 就讀 [CUA 分支](#cua)。
 
 完成條件：裝置與服務明確、選用的連線已配置；未驗的 readiness／session 清楚列出，不以名錄代驗。
 
@@ -35,7 +35,7 @@ description: 裝置操作：選定要操作哪台與哪個服務，列本機／S
 
 ## CUA
 
-先讀 `windows-access` 的 [cua.md](../windows-access/cua.md)：官方 `cua-driver` 加共用任務 `cua:remote` 是先用的路。下面的 `device-access ... cua` 是舊入口：`--local` 已 **Deprecated**（改用官方 `cua-driver`），使用者明確指定才用；`call cua <SSH alias>` 也 **Deprecated**（改用 `cua:remote <host> call`）。判定與退回方式看 dotfiles 的[新舊入口對照](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)。
+先讀 `windows-sop` 的 [cua.md](../windows-sop/cua.md)：官方 `cua-driver` 加共用任務 `cua:remote` 是先用的路。下面的 `device-access ... cua` 是舊入口：`--local` 已 **Deprecated**（改用官方 `cua-driver`），使用者明確指定才用；`call cua <SSH alias>` 也 **Deprecated**（改用 `cua:remote <host> call`）。判定與退回方式看 dotfiles 的[新舊入口對照](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/cua-windows.md#新舊入口對照)。
 
 舊入口用 `device-access call cua <SSH alias> <tool> '<json>'`，沿用既有 SSH／SFTP／Herdr；先明確 up，call 不自行啟服務。它不是 Windows-MCP；不另造 MCP、代理或自製常駐程序，啟動的只有官方 Driver。
 

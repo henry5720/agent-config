@@ -23,6 +23,10 @@ _Avoid_: 自己寫的 skill
 自己寫、直接放在 `skills/<名字>/` 的 skill，`.metadata.json` 裡沒有它。
 _Avoid_: local skill、personal skill
 
+**SOP skill**:
+疊在第三方 skill、MCP、工具上的個人用法，名字用 `-sop` 後綴，例如 `herdr-sop`、`pms-sop`。包好幾個工具時，用操作對象命名，例如 `windows-sop`、`browser-sop`。
+_Avoid_: `-workflow` 後綴、照工具取名的 `-access`
+
 **Third-party skill**:
 用 `skillshare install` 從別人的 repo 裝進來的 skill，來源記在 `skills/.metadata.json`。`update --all` 會覆蓋它。
 

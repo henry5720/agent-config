@@ -1,5 +1,5 @@
 ---
-name: pms-workflow
+name: pms-sop
 description: PMS 的個人用法：唯讀查當日工作與相關討論；開、更新 PM 追蹤單或把問題轉工作；上班卡、下班匯總與補打卡；傳私訊、附檔。
 ---
 

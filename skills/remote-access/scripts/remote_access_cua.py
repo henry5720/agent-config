@@ -203,10 +203,10 @@ Find
 ERRORS = {
     "noherdr": "那台找不到 herdr（照 dotfiles 裝）",
     "noserver": "那台沒有 herdr server 在跑：請使用者登入桌面、開 herdr",
-    "session0": "那台的 herdr server 在 session 0，碰不到桌面：照 herdr-workflow 的 server.md 換回登入的 session",
+    "session0": "那台的 herdr server 在 session 0，碰不到桌面：照 herdr-sop 的 server.md 換回登入的 session",
     "herdr": "那台的 herdr 指令失敗：在那台跑 herdr workspace list 看訊息",
     "nocua": "那台沒裝 Cua Driver（remote-access 不裝，問使用者）",
-    "elevated": "那台的 herdr pane 是系統管理員權限，不用它跑 Cua：照 herdr-workflow 的 server.md 換回一般權限",
+    "elevated": "那台的 herdr pane 是系統管理員權限，不用它跑 Cua：照 herdr-sop 的 server.md 換回一般權限",
     "nodaemon": "Cua 的常駐程式 30 秒內沒起來",
     "notup": f"workspace {LABEL} 不在了：重跑 up",
     "notrun": f"{CALL_TIMEOUT} 秒內 pane 沒有開始跑，這次呼叫已取消：在那台 herdr 看 {LABEL} 的 pane 是不是卡住",

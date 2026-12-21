@@ -6,9 +6,9 @@
 
 ## 跟 app 要的輸入
 
-叫這支的 app skill（例如 windows-access）要給齊，缺一項就回去問 app 的文件或使用者：
+叫這支的 app skill（例如 windows-sop）要給齊，缺一項就回去問 app 的文件或使用者：
 
-| 輸入 | 例子（windows-access） |
+| 輸入 | 例子（windows-sop） |
 |---|---|
 | 本機 port | `8000` |
 | app 對 `Host` 的要求 | 綁 loopback 時只接受 `localhost` |

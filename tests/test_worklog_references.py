@@ -7,7 +7,7 @@ from urllib.parse import unquote, urlsplit
 
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
-WORKFLOWS = (SKILLS / "daily-worklog", SKILLS / "pms-workflow")
+WORKFLOWS = (SKILLS / "daily-worklog", SKILLS / "pms-sop")
 
 
 def markdown_anchors(text):

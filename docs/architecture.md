@@ -7,7 +7,7 @@ skillshare 的通用用法看[官方文件](https://skillshare.runkids.cc)，這
 
 先看工具提供者有沒有維護相容的 skill。核對來源與會執行的腳本後交給 Skillshare 追蹤，不改上游副本。
 官方文件或 CLI help 已足夠就不裝 skill；社群版也要另查來源。只有本機差異、操作順序或授權限制需要另寫時才補個人 skill。
-例如 Herdr 的 pane 操作查上游；何時另開工作區、如何避免打擾別人，見 [herdr-workflow](../skills/herdr-workflow/SKILL.md)。
+例如 Herdr 的 pane 操作查上游；何時另開工作區、如何避免打擾別人，見 [herdr-sop](../skills/herdr-sop/SKILL.md)。
 
 人也要用的功能，依 [dotfiles 的整合原則](https://github.com/henry5720/dotfiles/blob/main/docs/architecture.md) 選官方指令或共用任務。
 Skill 說明怎麼選目標與驗收，不維護第二份參數表。

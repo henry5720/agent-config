@@ -646,7 +646,7 @@ def cmd_up(args):
     if code != 0 or out.get("started") != "1":
         reason = {
             "notask": "task 不在（加 --create-task 建）" if keyed else "task 不在（由服務的 skill 建，remote-access 不建）",
-            "noexe": "那台找不到 windows-mcp（照 windows-access 裝）",
+            "noexe": "那台找不到 windows-mcp（照 windows-sop 裝）",
             "taskcreate": "建 task 失敗",
             "nolisten": f"server 30 秒內沒在 {svc['port']} 起來（桌面 session 有沒有登入著；其他原因看服務的 skill）",
             "serve": "tailscale serve 沒開起來",

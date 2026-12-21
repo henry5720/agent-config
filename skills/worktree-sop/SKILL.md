@@ -1,5 +1,5 @@
 ---
-name: worktree-workflow
+name: worktree-sop
 description: 建立、沿用或清理 Git worktree、平行改碼、決定子分支是否 push 時載入。適用 Orca、Herdr、EnterWorktree 和一般 shell。
 ---
 
@@ -21,7 +21,7 @@ description: 建立、沿用或清理 Git worktree、平行改碼、決定子分
 
   用 CLI 回傳的實際分支和路徑；設定過 home-init 的產品 repo 預期落在 Home 的 `worktrees/<repo>/`。不要為了路徑不同重建或搬動。目標尚未註冊或建立結果不明時先查 Orca 和 Git，不要直接換工具重試。
 - **Herdr TUI**：只有在 `HERDR_ENV=1` 且使用者指定用 Herdr 管理時，載入 `herdr` 並讀 [herdr.md](herdr.md)。只用 Herdr 跑 terminal 不代表要另建 workspace。
-- **herdr-core**：只有在 hc terminal 裡才讀 `herdr-workflow` 的 core.md。
+- **herdr-core**：只有在 hc terminal 裡才讀 `herdr-sop` 的 core.md。
 - **一般 shell**：有 `EnterWorktree` 就用它的預設位置。否則在已確認的獨立目標路徑用 `git -C <主 checkout> worktree add -b <分支> <絕對路徑> <base>`。產品 repo 優先用 Home 的 worktrees 目錄；不要把 Home 自己的副本放進 Home。
 
 建立後核對 `git -C <回傳路徑> status -sb`。在新目錄依 repo 指示初始化，先看 setup hook 是否已執行，不重複安裝。新 checkout 沒有被忽略的 node_modules 等依賴；依 lockfile 用 pnpm install --frozen-lockfile、npm ci 或 uv sync 等適用指令。回報工具、實際分支、路徑和驗證結果。

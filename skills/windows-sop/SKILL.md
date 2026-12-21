@@ -1,9 +1,9 @@
 ---
-name: windows-access
+name: windows-sop
 description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、點擊、打字）才用那台現有的 computer use 工具（windows-mcp、Cua…）。要在某台 Windows 跑指令或操作 GUI app、起或收 windows-mcp server 或 Cua Driver、設定接別台 Windows 的 MCP 時使用。
 ---
 
-# windows-access
+# windows-sop
 
 **shell 優先**：照這個順序，前一個做不到才往下：
 
@@ -16,7 +16,7 @@ description: 讓 agent 操作一台 Windows：指令走 shell，GUI（截圖、�
 
    ssh 進去預設是 cmd，herdr pane 是 PowerShell。指令含 `$`、引號或 `|` 就寫成 `.ps1`、scp 過去，用 `powershell -NoProfile -ExecutionPolicy Bypass -File <路徑>` 跑。
 2. **那台 herdr 的 pane**：指令要一般權限或登入的桌面時用。ssh 進 Windows 是 elevated、session 0，常見症狀是存取被拒、「未受信任的掛接點」、找不到其實裝了的程式。
-   先照 `herdr-workflow` 的 server.md 確認 herdr server 的 `SessionId` ≥ 1，再從 agent 這台跑：
+   先照 `herdr-sop` 的 server.md 確認 herdr server 的 `SessionId` ≥ 1，再從 agent 這台跑：
 
    ```bash
    ssh -n <host> "herdr workspace create --label <任務名> --no-focus"   # 回傳 .result.root_pane.pane_id

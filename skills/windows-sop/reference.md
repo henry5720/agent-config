@@ -1,4 +1,4 @@
-# windows-access reference
+# windows-sop reference
 
 出問題時才讀。server 本身的坑所有 HTTP 模式都會遇到；經過 Funnel、quick tunnel 的坑和 `remote-access up` 的 tailscale-serve 模式在 `remote-access` skill 的 reference.md。
 
@@ -20,10 +20,10 @@ agent 在 tailnet 外、ssh 不到那台 Windows，要經 Funnel、quick tunnel 
 
 誰跑：你就在那台 Windows（原生 Windows 的 Claude Code，從使用者桌面開的）時用 PowerShell tool 自己跑；其他情況把指令交給使用者，請他在那台桌面開 PowerShell 貼。動 PowerShell 前先問使用者，客戶的機器每次都問。
 
-那台有 skillshare 時 script 在 `$HOME\.claude\skills\windows-access\scripts\windows-mcp-http.ps1`。沒有的話先下載（指 `main`：這個 repo 由使用者自己維護；`-UseBasicParsing` 給 5.1 用）：
+那台有 skillshare 時 script 在 `$HOME\.claude\skills\windows-sop\scripts\windows-mcp-http.ps1`。沒有的話先下載（指 `main`：這個 repo 由使用者自己維護；`-UseBasicParsing` 給 5.1 用）：
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/henry5720/agent-config/main/skills/windows-access/scripts/windows-mcp-http.ps1 -OutFile "$env:TEMP\windows-mcp-http.ps1"
+Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/henry5720/agent-config/main/skills/windows-sop/scripts/windows-mcp-http.ps1 -OutFile "$env:TEMP\windows-mcp-http.ps1"
 ```
 
 下面 `<script>` 是那個路徑。`-ExecutionPolicy Bypass` 是因為下載的檔案會被預設的執行原則擋掉。

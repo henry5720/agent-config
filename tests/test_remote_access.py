@@ -1360,7 +1360,7 @@ class ForwardTest(ServeFixture):
 
 
 class BrowserTest(ServeFixture):
-    """browser：沒有 key、forward、task 由 browser-access 建好；本機 port 換成空的，不碰這台真的 9222。"""
+    """browser：沒有 key、forward、task 由 browser-sop 建好；本機 port 換成空的，不碰這台真的 9222。"""
 
     CDP_ID = "box-1111"
 

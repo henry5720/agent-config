@@ -1,4 +1,4 @@
-"""windows-access 的 script：同一台用的 windows-mcp-stdio、別台用的 windows-mcp-http.ps1。
+"""windows-sop 的 script：同一台用的 windows-mcp-stdio、別台用的 windows-mcp-http.ps1。
 
 windows-mcp-stdio 在假 WSL 跑：powershell.exe、wslpath 換成 PATH 上的假指令。
 windows-mcp-http.ps1 要 PowerShell 才跑（TEST_POWERSHELL 指定哪支，預設 pwsh，沒有就 skip）：Get-NetTCPConnection、Get-CimInstance、Stop-Process、Start-Process、
@@ -17,7 +17,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills" / "windows-access" / "scripts"
+SCRIPTS = ROOT / "skills" / "windows-sop" / "scripts"
 STDIO_SCRIPT = SCRIPTS / "windows-mcp-stdio"
 HTTP_SCRIPT = SCRIPTS / "windows-mcp-http.ps1"
 PWSH = os.environ.get("TEST_POWERSHELL") or shutil.which("pwsh")

@@ -1,5 +1,5 @@
 ---
-name: md-to-pdf-workflow
+name: md-to-pdf-sop
 description: md 轉 PDF：文件要當附件傳給人（私訊、email）時使用。
 ---
 

@@ -1,5 +1,5 @@
 ---
-name: matt-workflow
+name: matt-sop
 description: Matt Pocock skill 的個人用法：跑 wayfinder、research 時載入。
 ---
 

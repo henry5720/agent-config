@@ -1,4 +1,4 @@
-"""browser-access 的 playwright-extension-attach --tunnel：印出使用者要做的事、接上、各種結束方式都收掉 cloudflared。
+"""browser-sop 的 playwright-extension-attach --tunnel：印出使用者要做的事、接上、各種結束方式都收掉 cloudflared。
 
 playwright-cli、cloudflared 換成 PATH 上的假指令（見 FAKE_*），不連網、不開 Chrome、不開公開網址。
 假 playwright-cli 的 attach 照真的流程走：起一個 daemon 子行程（代表 relay），把 connect 網址交給
@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "skills" / "browser-access" / "scripts" / "playwright-extension-attach"
+SCRIPT = ROOT / "skills" / "browser-sop" / "scripts" / "playwright-extension-attach"
 
 QUICK_HOST = "quiet-fox-123.trycloudflare.com"
 RELAY_PORT = "45678"

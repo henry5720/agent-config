@@ -20,8 +20,8 @@
 
 - **上游**：diagnosing-bugs、humanizer-zh、skillshare 帶的 31 個檔案（last30days、wizard 已移除），跟著上游更新。
 - **自製、有腳本**：下表六支 skill，共 25 個檔案（含依賴清單、schema、範例設定，不全是執行檔）。
-- **自製、沒有腳本**：compress-video、daily-worklog、herdr-workflow、issue-status、matt-workflow、md-to-pdf-workflow、
-  pr-review-and-verify、worktree-workflow、writing-for-humans。只有文字、樣式檔（`pdf.css`）或 `agents/openai.yaml`，不在這次盤點範圍。
+- **自製、沒有腳本**：compress-video、daily-worklog、herdr-sop、issue-status、matt-sop、md-to-pdf-sop、
+  pr-review-and-verify、worktree-sop、writing-for-humans。只有文字、樣式檔（`pdf.css`）或 `agents/openai.yaml`，不在這次盤點範圍。
 
 ## 每項建議
 
@@ -64,15 +64,15 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 | 執行期狀態 | `~/.config/windows-mcp/auth.env`（key）、`~/.local/state/remote-access/connected`（up 過的機器） |
 | MCP client | `mcp.yaml` 的 `windows-mcp` → `device-access mcp windows-mcp`，同步到 claude、codex、opencode、pi |
 | 其他工具 | dotfiles 的 `ttyd-serve` 印出 `remote-access funnel open` 讓人照打 |
-| skill 與文件 | browser-access、windows-access 叫 `remote-access up/down`；`services.example.yaml`；[docs/skills/device-access.md](device-access.md)；dotfiles `docs/how-to/remote-access/`（README、configuration、native-entry、ttyd-serve、windows-mcp、browser）、`docs/configured-host.md` |
+| skill 與文件 | browser-sop、windows-sop 叫 `remote-access up/down`；`services.example.yaml`；[docs/skills/device-access.md](device-access.md)；dotfiles `docs/how-to/remote-access/`（README、configuration、native-entry、ttyd-serve、windows-mcp、browser）、`docs/configured-host.md` |
 | 測試 | 這個 repo 的 `tests/test_device_*.py`、`test_native_mcp.py`、`test_remote_access*.py`、`test_cua_*.py`；dotfiles `script/tests/` 的 native launcher、device entry、`test_remote_access_config.py`、`container.sh`／`e2e.sh` |
 
-### windows-access 的腳本
+### windows-sop 的腳本
 
 | 種類 | 相依 |
 |---|---|
 | 外部工具 | WSL 的 `powershell.exe`、Windows 的 `windows-mcp`（dotfiles `tool-table.yaml` 用 mise 的 `pipx:windows-mcp` 裝） |
-| 呼叫端 | `windows-mcp-stdio` ← `services.yaml` 的 `proxy.local_stdio` ← `remote_access_mcp.py`；`windows-mcp-http.ps1` 只有 [reference.md](../../skills/windows-access/reference.md) 的手動流程 |
+| 呼叫端 | `windows-mcp-stdio` ← `services.yaml` 的 `proxy.local_stdio` ← `remote_access_mcp.py`；`windows-mcp-http.ps1` 只有 [reference.md](../../skills/windows-sop/reference.md) 的手動流程 |
 | 文件 | dotfiles `docs/how-to/windows-skills.md` |
 | 測試 | `tests/test_windows_access.py`、`test_remote_access_mcp.py` |
 
@@ -90,7 +90,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 
 | 腳本 | 呼叫端 | 外部工具 | 測試 |
 |---|---|---|---|
-| `gps.ps1` | pms-workflow 的 [punch.md](../../skills/pms-workflow/punch.md)（本機、WSL、ssh 三種跑法） | Windows PowerShell 5.1、Windows 定位權限 | 沒有 |
+| `gps.ps1` | pms-sop 的 [punch.md](../../skills/pms-sop/punch.md)（本機、WSL、ssh 三種跑法） | Windows PowerShell 5.1、Windows 定位權限 | 沒有 |
 | `render-report.py` | verify-in-browser、pr-review-and-verify 的收尾 comment；dotfiles `docs/how-to/windows-skills.md` | `uv`（勾 agent-config 時由 mise 裝）、`jsonschema` | `tests/test_browser_verification.py` |
 
 ## 後續遷移清單
