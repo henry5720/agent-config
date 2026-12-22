@@ -1,11 +1,11 @@
 ---
 name: remote-access
-description: 連線：agent 跟服務不在同一台時怎麼連過去（同一台、tailnet 內、tailnet 外）。要連別台的服務、把這台的 port 借給別台、開給 tailnet 外、挑本機轉發的 port、收掉公開網址時使用。
+description: Deprecated（保留到移除）。連線改用新路徑：把這台的 port 開給 tailnet 外用 `tailscale funnel`／`cloudflared tunnel`、轉別台的 port 用 `ssh -N -L`、Windows-MCP 的 up／down／ps／key 用 windows-mcp-hosts。同一台、tailnet 內的連線判準與本機 port 總表仍在這裡。
 ---
 
 # remote-access
 
-裝置操作的選機／選服務先讀 `device-access`；這支保留 SSH／serve／forward／tunnel 的連線與服務管理，不替使用者排名或 fallback 到另一服務／裝置。服務（瀏覽器、Windows-MCP、ttyd…）的安裝、驗證由各自的 skill 管；這支管連過去。寫在 `services.yaml` 的服務例外，由這支的 CLI 在別台起、收、驗證。給人看的情境和理由在 dotfiles 的 [remote-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/README.md)。
+這支的 CLI（`remote-access`）已 **Deprecated**，每個子指令印新指令，移除另開 issue：Windows-MCP 的 `up`／`down`／`ps`／`key` 用 `windows-mcp-hosts`，開給 tailnet 外用 `tailscale funnel <port>`（失敗改 `cloudflared tunnel --url http://localhost:<port>`），轉別台的 port 用 `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:<本機 port>:127.0.0.1:<port> <host>`；都是前景指令，背景跑，kill 即收。下面的判準與本機 port 總表照舊，是選路用的。給人看的情境和理由在 dotfiles 的 [remote-access](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/README.md)。
 
 ## 判準
 
@@ -23,7 +23,7 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 服務命令只讀控制端的一份私人 `services.yaml`，不與 example 合併。預設在 `$XDG_CONFIG_HOME/remote-access/services.yaml`（未設定時 `~/.config/remote-access/services.yaml`）；`REMOTE_ACCESS_SERVICES` 可整份指定另一個檔案。這裡的 `services.yaml` 均指私人配置，不是 skill 內的檔案。
 
 - 第一次使用或修改 Host／服務設定：讀 [services.example.yaml](services.example.yaml)，由 dotfiles 部署實際配置，或自行建立私人檔案。example 用假 Host，永遠不自動載入。
-- CUA 先照 windows-access 的 [cua.md](../windows-access/cua.md) 用 mise 全域任務 `cua:remote` 與官方 `cua-driver`；這支的 CUA 是舊入口，`--local` 與 `cua <host>`（`up|ps|call|down`）都已 Deprecated，從 Linux 改用 `cua:remote <host> up|ps|down|call`。CUA 的 `--local` 與 SSH host 互斥，僅讀同一份配置的 `cua.local_windows` base 許可；與 MCP proxy 分開，不建 registry。原生 Windows 的官方 CLI 流程、操作前檢查與重新連線限制看 `device-access` 的 CUA 分支；舊 `mode: herdr` 遠端配置不用改。
+- CUA 用 windows-sop 的 [cua.md](../windows-sop/cua.md)（mise 的 `cua:remote`）；這支的 CUA 分支已刪，`services.yaml` 的 `mode: herdr` 仍可留著，只是 up／down／ps 不處理。
 - `mode` 使用 `tailscale-serve`、`ssh-forward` 或 `herdr`。舊 `serve`／`forward` 必須明確遷移（含 `hosts` 覆寫），validator 會停止並提示新名稱，不自動改寫；這次只改名字，不改連線或啟動方式。
 - dotfiles 固定部署到 `~/.config/remote-access/services.yaml`。控制端若另設 `XDG_CONFIG_HOME`，需明確把 `REMOTE_ACCESS_SERVICES` 設為該部署檔案的絕對路徑（包含啟動 MCP 的環境），或自行部署到 XDG 目錄；CLI 不跨目錄猜另一份配置。
 - 起服務前先執行 `remote-access config check`，只驗格式與必要欄位，不讀 key、不連遠端。驗 example 用 `remote-access config check --file <範例路徑>`；驗證成功不表示遠端工具已安裝或已就緒。
@@ -38,10 +38,10 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 
 | port | 服務 | 起、收照哪裡 | 開到 tailnet 外 |
 |---|---|---|---|
-| 9222 | Chrome 的 CDP（agent 這台的 headless，或 `up browser <host> --local-port 9222` 轉來的那一台），chrome-devtools MCP 寫死連它 | `browser-access` skill | 不行，沒有驗證 |
-| 9377 | `playwright-cli show` 的畫面（看 agent 的瀏覽器、接手） | `browser-access` skill | 不行，沒有驗證 |
-| 9555 | Playwright 插件的 relay（接使用者日常的 Chrome） | `browser-access` skill（`playwright-extension-attach`） | 只經 `playwright-extension-attach --tunnel` |
-| 1080 | 反向 SOCKS（`ssh -R`，借使用者的網路） | `browser-access` skill | 不行，沒有驗證 |
+| 9222 | Chrome 的 CDP（agent 這台的 headless，或 `ssh -N -L 127.0.0.1:9222:127.0.0.1:9222 <host>` 轉來的那一台），chrome-devtools MCP 寫死連它 | `browser-sop` skill | 不行，沒有驗證 |
+| 9377 | `playwright-cli show` 的畫面（看 agent 的瀏覽器、接手） | `browser-sop` skill | 不行，沒有驗證 |
+| 9555 | Playwright 插件的 relay（接使用者日常的 Chrome） | `browser-sop` skill（`playwright-extension-attach`） | 只經 `playwright-extension-attach --tunnel` |
+| 1080 | 反向 SOCKS（`ssh -R`，借使用者的網路） | `browser-sop` skill | 不行，沒有驗證 |
 | 7681 | ttyd 網頁 shell | dotfiles 的 [ttyd-serve](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/ttyd-serve.md) | 可以，ttyd 帶隨機密碼 |
 | 18000–18099 | 服務定義走 ssh-forward 模式、`local_port: auto` 時 agent 這台接的 port（windows-mcp 的 ssh-forward 機器、browser）：`up` 每台挑一個沒被佔的，`up` 印的 `網址：` 和 `ps` 列出挑到哪個；tailscale-serve 模式不佔本機 port | `remote-access up` | 照服務 |
 | `services.yaml` 寫死的 `local_port`、`up --local-port` | ssh-forward 模式指定 port 的那一台 | `remote-access up` | 照服務 |
@@ -61,10 +61,10 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 服務寫在控制端的私人 `services.yaml`（範例含 windows-mcp、browser、cua）時，一律用 CLI `~/.claude/skills/remote-access/scripts/remote-access`，不手動開 ssh、tailscale-serve，參數看 `remote-access <子命令> --help`。`<host>` 是 ssh config 的 Host。CLI 經 ssh 送 PowerShell 到那台做事，那台不用有 skill 目錄（沒勾 agent-config 的 Windows 也行）。服務自己要的前置（安裝、key、MCP 設定）看服務的 skill。
 
 1. **先問使用者**，說好才跑：
-   - 那台第一次 `up` 要加 `--create-task`：常駐 task 會一直留在那台。browser 的 task 由 browser-access 建：`up` 回報沒有 task 時照 browser-access 問。
-   - 客戶的機器：`up`、`down`、`call`、`ps <服務> <host>` 都會在那台跑 PowerShell，每次都先問。沒帶 host 的 `ps`、`key rotate`、MCP 的 `list_hosts` 會連到記錄裡的每一台：`~/.local/state/remote-access/connected` 有客戶機器時也先問，只查一台就用 `ps <服務> <host>`。客戶機器在 `services.yaml` 的 `hosts.<host>` 設 `keep: false`（範例在檔案註解），task 由 `up` 建、`down` 刪。
+   - 那台第一次 `up` 要加 `--create-task`：常駐 task 會一直留在那台。browser 的 task 由 browser-sop 建：`up` 回報沒有 task 時照 browser-sop 問。
+   - 客戶的機器：`up`、`down`、`ps <服務> <host>` 都會在那台跑 PowerShell，每次都先問。沒帶 host 的 `ps`、`key rotate`、MCP 的 `list_hosts` 會連到記錄裡的每一台：`~/.local/state/remote-access/connected` 有客戶機器時也先問，只查一台就用 `ps <服務> <host>`。客戶機器在 `services.yaml` 的 `hosts.<host>` 設 `keep: false`（範例在檔案註解），task 由 `up` 建、`down` 刪。
 2. **起**：`remote-access up <服務> <host>`。已經起好而且驗證過時只回報，重跑安全。
-   完成條件：印出 `網址：…`（或 `已經起好：…`）和 `MCP：<名稱>`；browser 沒轉到 9222 時印的是 `這個 port 沒有 MCP：直接連 …`，照 browser-access〈同時接多台〉用。cua 沒有網址，印 `起好了`，用 `remote-access call` 呼叫；只起、查、停先用 `cua:remote`，見 windows-access 的 [cua.md](../windows-access/cua.md)。服務有 `proxy`（windows-mcp）時印的是 `MCP：<名稱>，工具帶 host: <host>`：用那筆 MCP 的工具、帶 `host`，見 [一個 MCP 接所有機器](#一個-mcp-接所有機器remote-access-mcp)。
+   完成條件：印出 `網址：…`（或 `已經起好：…`）和 `MCP：<名稱>`；browser 沒轉到 9222 時印的是 `這個 port 沒有 MCP：直接連 …`，照 browser-sop〈同時接多台〉用。cua 不在這支，用 `cua:remote`，見 windows-sop 的 [cua.md](../windows-sop/cua.md)。服務有 `proxy`（windows-mcp）時印的是 `MCP：<名稱>，工具帶 host: <host>`：用那筆 MCP 的工具、帶 `host`，見 [一個 MCP 接所有機器](#一個-mcp-接所有機器)。
 3. **查**：`remote-access ps <服務> <host>` 查一台；不帶參數（先照第 1 步看有沒有客戶機器）列出這台 `up` 過、還沒 `down` 的機器，各自的網址或本機 port（第四欄）、MCP 名稱、驗證過沒；連不上、沒在跑也列。別台 agent 機器 `up` 的不在裡面，用 `ps <服務> <host>` 查。
    ssh-forward 的轉發已經開著時要換 port（例如 browser 改轉到 9222），先 `down` 再 `up --local-port <port>`。
 4. **收**：`remote-access down <服務> <host>`。
@@ -74,15 +74,9 @@ description: 連線：agent 跟服務不在同一台時怎麼連過去（同一�
 
 `up` 失敗時已經收掉起了一半的東西，照 [reference.md〈`up` 的錯誤訊息〉](reference.md#up-的錯誤訊息) 處理。
 
-### 一個 MCP 接所有機器（remote-access mcp）
+### 一個 MCP 接所有機器
 
-`services.yaml` 有 `proxy` 的服務（現在只有 windows-mcp），`mcp.yaml` 的單筆入口改為 `{command: device-access, args: [mcp, <服務>]}`；選機與服務分支讀 `device-access`。舊 `remote-access mcp` 保留，說明看其 `--help`。
-
-- **新入口必須明確選機**：`host` 是 SSH alias（包括 alias local），`local:true` 是執行入口所在裝置，兩者互斥。只有舊 `remote-access mcp` 保留唯一機器可省略 host 與 WSL hostname shortcut；不把這個相容預設當作 AI 選機方式。
-- **接新的一台**：`remote-access up <服務> <host>` 之後直接帶 `host` 呼叫，不改 `mcp.yaml`、不 sync、不重開 session。session 裡那筆 MCP 只有 `list_hosts` 一個工具（這台從來沒接過任何一台）時，打 `/mcp` 重連一次。
-- **看能用哪幾台**：呼叫 `list_hosts`，內容同 `remote-access ps`，再加 agent 這台本身（mode `local`）。
-- **回錯誤時**照錯誤訊息做：`還沒 up`、`沒在跑` 就問使用者後 `up`；`ssh 連不上`、`呼叫 … 失敗` 只影響那台，不把相同操作改送別台／別服務。
-- **離線 SSH 名錄**讀 Include、排除 wildcard／negation；不求值 Match exec。純名錄用 `device-access devices`，條件式 alias 是候選，不等於連得上、已起服務或獲准自啟。
+`mcp.yaml` 的 windows-mcp 入口是 `windows-mcp-hosts mcp windows-mcp`；選機與工具參數（`host`／`local:true`、`list_hosts`）讀 `windows-sop`。這支的 `mcp` 入口已刪。接新的一台：`up` 之後直接帶 `host` 呼叫，session 裡只剩 `list_hosts` 時打 `/mcp` 重連一次。
 
 ## tailnet 內
 
