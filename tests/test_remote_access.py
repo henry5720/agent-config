@@ -745,6 +745,12 @@ elif action.startswith("cua-"):
         print("daemon=" + {"mine": "running", "foreign": "foreign"}.get(read("daemon"), "started"))
         if not has("daemon"):
             (st / "daemon").write_text("mine")
+    elif action == "cua-health":
+        typed = re.search(r'pane run \$CallPane "\$Run (.*?)"', script).group(1)
+        with open(st / "typed", "a") as f:
+            f.write(typed + "\n")
+        reply = json.loads(read("cua-reply") or "{}")
+        print("health=" + (read("cua-health-result") or ("exit" if reply.get("code", 0) else "ok")))
     elif action == "cua-call":
         typed = re.search(r'pane run \$CallPane "\$Run (.*?)"', script).group(1)
         with open(st / "typed", "a") as f:
@@ -1354,7 +1360,7 @@ class ForwardTest(ServeFixture):
 
 
 class BrowserTest(ServeFixture):
-    """browser：沒有 key、forward、task 由 browser-access 建好；本機 port 換成空的，不碰這台真的 9222。"""
+    """browser：沒有 key、forward、task 由 browser-sop 建好；本機 port 換成空的，不碰這台真的 9222。"""
 
     CDP_ID = "box-1111"
 
@@ -1776,157 +1782,6 @@ class KeyTest(ServeFixture):
         self.assertEqual(code, 1, out)
         # 新 key 已經存下來：重跑 up 就能補
         self.assertIn("up windows-mcp box", out)
-
-
-# ==========================================================================
-# mode: herdr（Cua）：經那台 herdr 的 pane 呼叫
-# ==========================================================================
-
-class CuaTest(ServeFixture):
-    def up(self):
-        code, out = self.run_cli([*UP, "cua", "box"])
-        self.assertEqual(code, 0, out)
-        return out
-
-    def call(self, *args):
-        result = subprocess.run([sys.executable, str(ENTRY), "call", "cua", "box", *args],
-                                env=self.env, capture_output=True, timeout=30)
-        return result.returncode, result.stdout.decode(), result.stderr.decode()
-
-    def reply(self, **reply):
-        (self.state / "cua-reply").write_text(json.dumps(reply))
-
-    def recorded(self):
-        path = Path(self.env["HOME"]) / ".local" / "state" / "remote-access" / "connected"
-        return path.read_text() if path.exists() else ""
-
-    def test_up_twice_ps_down(self):
-        self.assertIn("起好了", self.up())
-        self.assertTrue((self.state / "cua" / "run.ps1").read_bytes().isascii())  # Windows PowerShell 照 Big5 讀 .ps1
-        self.assertIn("已經起好", self.up())
-        code, out = self.run_cli([*PS])
-        self.assertEqual(code, 0, out)
-        self.assertRegex(out, r"cua +box +herdr +herdr:remote-access-cua +- +在跑")
-        code, out = self.run_cli([*DOWN, "cua", "box"])
-        self.assertEqual(code, 0, out)
-        self.assertIn("已收乾淨", out)
-        self.assertFalse(self.has("daemon") or self.has("workspace") or self.has("cua"))
-        self.assertEqual(self.recorded(), "")
-        code, out = self.run_cli([*DOWN, "cua", "box"])
-        self.assertEqual(code, 0, out)
-        self.assertIn("本來就沒開", out)
-
-    def test_driver_junction_is_checked_in_desktop_runner_not_ssh(self):
-        self.up()
-        scripts = (self.state / "scripts").read_text()
-        self.assertNotIn(r"Programs\Cua\cua-driver\bin\cua-driver.exe", scripts)
-        runner = (self.state / "cua" / "run.ps1").read_text()
-        self.assertIn("missing-driver", runner)
-        self.assertIn("missing-driver", scripts)
-        self.assertLess(runner.index("$Mode -eq 'serve'"), runner.index("missing-driver"))
-
-    def test_daemon_started_by_someone_else_is_borrowed_and_left_running(self):
-        (self.state / "daemon").write_text("foreign")
-        self.assertIn("不是這支起的", self.up())
-        code, out = self.run_cli([*DOWN, "cua", "box"])
-        self.assertEqual(code, 0, out)
-        self.assertIn("沒有動它", out)
-        self.assertEqual(self.read("daemon"), "foreign")
-
-    def test_up_says_why_it_cannot_start_and_leaves_nothing(self):
-        for error, words in (("cua-probe noherdr", "找不到 herdr"), ("cua-probe session0", "session 0"),
-                             ("cua-up nocua", "沒裝 Cua"), ("cua-up elevated", "系統管理員")):
-            with self.subTest(error=error):
-                (self.state / "cua-error").write_text(error)
-                code, out = self.run_cli([*UP, "cua", "box"])
-                self.assertEqual(code, 1, out)
-                self.assertIn(words, out)
-                self.assertFalse(self.has("cua"))
-                self.assertEqual(self.recorded(), "")
-
-    def test_up_fails_when_the_daemon_rejects_calls(self):
-        self.reply(code=1, out="connection rejected")
-        code, out = self.run_cli([*UP, "cua", "box"])
-        self.assertEqual(code, 1, out)
-        self.assertIn("connection rejected", out)
-        self.assertFalse(self.has("workspace"))
-
-    def test_call_keeps_text_intact_and_out_of_command_lines(self):
-        self.up()
-        text = "中文 \"雙\" '單' $HOME `id` $(id) %PATH% C:\\路徑\\n; & | 😀\n第二行"
-        answer = json.dumps({"tree": text * 2000}, ensure_ascii=False, indent=1)
-        self.reply(out=answer)
-        (self.state / "calls").unlink()
-        (self.state / "scripts").unlink()
-        code, out, err = self.call("set_value", json.dumps({"value": text}, ensure_ascii=False))
-        self.assertEqual((code, err), (0, ""))
-        self.assertEqual(out, answer)
-        self.assertEqual(json.loads(self.read("got")), {"value": text})
-        self.assertRegex(self.read("typed").splitlines()[-1], r"^call [0-9a-f]{16} set_value$")
-        self.assertNotIn("雙", self.read("calls") + self.read("scripts"))
-
-    def test_call_without_json_sends_empty_object(self):
-        self.up()
-        self.assertEqual(self.call("list_windows")[0], 0)
-        self.assertEqual(self.read("got"), "{}")
-
-    def test_call_tool_error_goes_to_stderr(self):
-        self.up()
-        for reply in ({"out": "找不到視窗"}, {"out": "", "err": "找不到視窗"}):
-            self.reply(code=64, **reply)
-            self.assertEqual(self.call("click"), (1, "", "找不到視窗\n"))
-
-    def test_call_says_unknown_when_ssh_drops_after_the_tool_ran(self):
-        self.up()
-        self.env["FAKE_CUA_DROP"] = "1"
-        code, out, err = self.call("click", '{"pid": 1}')
-        self.assertEqual((code, out), (1, ""))
-        self.assertEqual(self.read("got"), '{"pid": 1}')
-        self.assertIn("不知道有沒有執行：先重讀畫面，不要直接重送", err)
-
-    def test_call_that_never_ran_does_not_say_unknown(self):
-        self.up()
-        (self.state / "cua-error").write_text("cua-call notrun")
-        self.assertNotIn("不知道有沒有執行", self.call("click")[2])
-
-    def test_commands_fit_in_cmd_exe(self):
-        # sshd 用 cmd.exe /c 跑，上限 8191 字元
-        self.up()
-        self.call("t" * 64, "{}", "--screenshot", str(Path(self.tmp.name) / "s.png"))
-        self.run_cli([*DOWN, "cua", "box"])
-        for action in ("probe", "up", "call", "down"):
-            self.assertIn(f"# remote-access:cua-{action}\n", self.read("scripts"))
-        lengths = [len(l.split(" box ", 1)[1]) for l in self.read("calls").splitlines() if " powershell " in l]
-        self.assertLess(max(lengths), 7900)
-
-    def test_call_checks_screenshot_folder_before_running(self):
-        self.up()
-        before = self.read("calls")
-        code, out, err = self.call("click", "{}", "--screenshot", str(Path(self.tmp.name) / "nope" / "s.png"))
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("資料夾要先存在", err)
-        self.assertEqual(self.read("calls"), before)
-
-    def test_call_saves_screenshot(self):
-        self.up()
-        shot = Path(self.tmp.name) / "shot.png"
-        self.reply(png="PNG")
-        self.assertEqual(self.call("get_window_state", "{}", "--screenshot", str(shot))[0], 0)
-        self.assertEqual(shot.read_text(), "PNG")
-        self.assertTrue(self.read("typed").splitlines()[-1].endswith(" -Shot"))
-
-    def test_call_refuses_bad_input_before_touching_the_host(self):
-        code, _, err = self.call("list_windows")
-        self.assertEqual(code, 1)
-        self.assertIn("up cua box", err)
-        self.assertFalse(self.has("calls"))
-        self.up()
-        before = self.read("calls")
-        for args, words in ((["x; calc"], "tool 名稱"), (["click", "{oops"], "不是 JSON"), (["click", "[1]"], "JSON object")):
-            code, out, err = self.call(*args)
-            self.assertEqual((code, out), (1, ""))
-            self.assertIn(words, err)
-        self.assertEqual(self.read("calls"), before)
 
 
 if __name__ == "__main__":

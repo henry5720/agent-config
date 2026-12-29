@@ -22,7 +22,7 @@ jobs:
             python3 -B tests/run_tests.py
 
   windows:
-    # 只有 windows-mcp-http.ps1 在 Windows 原生跑；其他測試用 bash 寫的假指令
+    # Windows HTTP adapter 與 native gateway 跑原生 fixture；不啟動真桌面服務
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -41,4 +41,11 @@ jobs:
           $v = & $env:TEST_POWERSHELL -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
           "$env:TEST_POWERSHELL $v"
           if (([version]$v).Major -ne ${{ matrix.major }}) { "要 ${{ matrix.major }}.x"; exit 1 }
-          uv run --isolated --no-project python -B tests/run_tests.py -p test_windows_access.py
+          uv run --isolated --no-project python -B tests/run_tests.py -p test_windows_sop.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p test_windows_native_mcp.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p 'test_device*.py'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p test_windows_mcp_selection.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

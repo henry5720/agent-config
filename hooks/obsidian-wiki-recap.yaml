@@ -1,0 +1,14 @@
+# obsidian-wiki-recap：開 session 時印出 personal-wiki 的近況（hot.md、最近幾筆整理紀錄），只讀。
+# 腳本是 obsidian-wiki 套件附的 wiki-session-recap.sh，從 uv 安裝目錄找，obsidian-wiki 升級或換 Python 版本不用改。
+# 它從 cwd 往上找有 OBSIDIAN_VAULT_PATH 的 .env，找不到就不出聲，所以只在 personal-wiki 底下有作用。沒裝 obsidian-wiki 的機器 exit 0 略過。
+# 不裝 obsidian-wiki 的其他 hook：recall 只比對英文詞，中文提問找不到；stop/precompact capture 在任何 repo 都會叫 agent 寫 wiki；auto-sync 每回合 push。
+description: obsidian-wiki 記憶：開 session 時讀 personal-wiki 的近況（只讀；不在 personal-wiki 底下時不出聲）
+bindings:
+  claude:
+    events:
+      SessionStart:
+      - hooks:
+        - command: d="$(ls -d "$HOME"/.local/share/uv/tools/obsidian-wiki/lib/python*/site-packages/obsidian_wiki/_data/hooks 2>/dev/null | head -1)"; [ -f "$d/wiki-session-recap.sh" ] || exit 0; PATH="$HOME/.local/share/uv/tools/obsidian-wiki/bin:$PATH" exec bash "$d/wiki-session-recap.sh"
+          timeout: 15
+          type: command
+        matcher: ""

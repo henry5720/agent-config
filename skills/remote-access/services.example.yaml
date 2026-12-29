@@ -37,7 +37,14 @@ services:
     mcp: windows-mcp
     proxy:
       # 轉發到那台的 verify.path（/mcp）。agent 就在那台的 WSL 時改跑這支 stdio，不經網路（路徑從 skills/ 算起）
-      local_stdio: windows-access/scripts/windows-mcp-stdio
+      local_stdio: windows-sop/scripts/windows-mcp-stdio
+      # 原生 Windows 可另外明確允許按需 stdio；只看見 exe 不會自行啟動。
+      # 先更新 consumer 再 config check／部署配置；舊版不接受此欄位。路徑可改，不限定 mise。
+      # local_stdio_windows:
+      #   command: '%LOCALAPPDATA%\mise\shims\windows-mcp.exe'
+      #   args: [serve, --transport, stdio]
+      # command 只展開 LOCALAPPDATA、APPDATA、USERPROFILE、PROGRAMFILES、PROGRAMFILES(X86)、SYSTEMROOT；不經 shell。
+      # MCP 工具用 local:true 選本機，host 仍是 SSH alias（包括 alias local），兩者互斥。
     # 個別 host 的覆寫（key 是 ssh config 的 Host）：底下的欄位整個蓋掉上面同名的。
     # 客戶機器不留 task：up 建、down 刪，不用 --create-task。tailscale-serve 連不到的機器設 mode: ssh-forward。
     # hosts:
@@ -45,7 +52,7 @@ services:
     #     mode: ssh-forward
     #     start: [{task: {name: remote-access-windows-mcp, keep: false}}]
   browser:
-    # 使用者在 Windows 個人電腦上的獨立 profile Chrome（browser-access）。CDP 沒有驗證，只走 ssh 轉發
+    # 使用者在 Windows 個人電腦上的獨立 profile Chrome（browser-sop）。CDP 沒有驗證，只走 ssh 轉發
     mode: ssh-forward
     port: 9222
     # 每台各挑一個本機 port（18000–18099），同時接好幾台：agent 用 playwright-cli -s=<host> attach --cdp 各接各的（#171）。
@@ -54,7 +61,7 @@ services:
     # Interactive task 開在使用者的桌面：從 ssh 直接開的 Chrome 在 session 0，看不到視窗
     needs_desktop: true
     start:
-      # task 由 browser-access 照 dotfiles 服務卡建（要先問使用者），up 只 schtasks /run，不建
+      # task 由 browser-sop 照 dotfiles 服務卡建（要先問使用者），up 只 schtasks /run，不建
       - task: {name: chrome-agent, keep: true}
     # 聽 9222 而且命令列有 chrome-agent（--user-data-dir）的才是這支；down 只關轉發，Chrome 和分頁留給使用者
     stop: {match: chrome-agent, keep_running: true}
@@ -67,6 +74,10 @@ services:
     mcp: chrome-devtools
     mcp_local_port: 9222
   cua:
-    # Cua Driver（windows-access 的 cua.md）。沒有 port：一般權限的常駐程式拒絕 ssh 來的呼叫，
-    # 改在那台 herdr 的 pane 裡跑。做法在 scripts/remote_access_cua.py
+    # Cua Driver（windows-sop 的 cua.md）。沒有 port：一般權限的常駐程式拒絕 ssh 來的呼叫，
+    # 改在那台 herdr 的 pane 裡跑。做法在 mise 的 cua:remote；remote-access 不處理這筆
     mode: herdr
+    # 原生 Windows 本機 CUA 的獨立 opt-in，缺省 false；只准此 base，不准 hosts override。
+    # 與 Windows-MCP proxy.local_stdio_windows 無關；不會授權其他服務或 SSH alias local。
+    # local_windows: true
+    # 原生 Windows 直接呼叫官方 CLI；需非提權 active 登入session，先 up 再 call。true 不代表 ready。

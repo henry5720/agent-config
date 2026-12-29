@@ -65,7 +65,7 @@ class ConfigTest(unittest.TestCase):
                     self.assertEqual(self.config.read_bytes(), before)
 
     def test_no_config_fails_without_example_fallback(self):
-        for args in (("config", "check"), ("up", "windows-mcp", "box"), ("mcp", "windows-mcp")):
+        for args in (("config", "check"), ("up", "windows-mcp", "box")):
             with self.subTest(args=args):
                 result = self.run_cli(*args)
                 self.assertEqual(result.returncode, 1)
