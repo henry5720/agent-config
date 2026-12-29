@@ -1,6 +1,6 @@
 ---
 name: pms-sop
-description: PMS 的個人用法：唯讀查當日工作與相關討論；開、更新 PM 追蹤單或把問題轉工作；上班卡、下班匯總與補打卡；傳私訊、附檔。
+description: PMS 的個人用法：唯讀查當日工作與相關討論；開、更新 PM 追蹤單或把問題轉工作；上班卡、下班匯總與補打卡；清查逾期任務能否結案；傳私訊、附檔。
 ---
 
 # PMS 的個人用法
@@ -8,7 +8,8 @@ description: PMS 的個人用法：唯讀查當日工作與相關討論；開、
 `pms` MCP 提供功能，規則看它的工具說明；這份只寫使用者的流程和實際踩過的雷。
 
 - 開、更新**追蹤單**，或把問題轉成工作：讀 [tracking.md](tracking.md)。
-- **打卡**（上班卡、下班匯總、補打卡）：讀 [punch.md](punch.md)。
+- **打卡**（上班卡、下班匯總、補打卡、每日總結）：讀 [punch.md](punch.md)。
+- **逾期任務結案**：讀 [completion.md](completion.md)，按原完成條件與驗收證據決定能否關閉。
 - **傳私訊、附檔**：讀 [messages.md](messages.md)。
 - **唯讀查當日工作／討論**：讀 [工作蒐集](../daily-worklog/activity.md)；agent 按該流程直接呼叫 PMS MCP，不必觸發另一支 skill。蒐集本身不改已讀、工時或工作狀態。
 
