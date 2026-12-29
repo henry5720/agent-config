@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 FIELDS = {"mode", "port", "local_port", "needs_desktop", "start", "stop", "verify",
-          "key", "allow", "mcp", "proxy", "mcp_local_port", "hosts", "local_windows"}
+          "key", "allow", "mcp", "proxy", "mcp_local_port", "hosts"}
 NAME = re.compile(r"[A-Za-z0-9._-]+")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -81,10 +81,10 @@ def validate_service(svc, where):
     if mode in ("serve", "forward"):
         replacement = "tailscale-serve" if mode == "serve" else "ssh-forward"
         raise ConfigError(f"{where}.mode 舊名稱已停用，請明確改為 {replacement}；不會自動改寫配置")
-    if mode not in ("tailscale-serve", "ssh-forward", "herdr"):
-        raise ConfigError(f"{where}.mode 只支援 tailscale-serve、ssh-forward、herdr")
-    if "local_windows" in svc and not isinstance(svc["local_windows"], bool):
-        raise ConfigError(f"{where}.local_windows 必須是 boolean")
+    if mode == "herdr":
+        raise ConfigError(f"{where}.mode herdr 已移除，請刪掉這筆；Cua 改用 mise -C $HOME run cua:remote")
+    if mode not in ("tailscale-serve", "ssh-forward"):
+        raise ConfigError(f"{where}.mode 只支援 tailscale-serve、ssh-forward")
     if "needs_desktop" in svc and not isinstance(svc["needs_desktop"], bool):
         raise ConfigError(f"{where}.needs_desktop 必須是 boolean")
     if "allow" in svc:
@@ -108,8 +108,6 @@ def validate_service(svc, where):
             native_stdio_config(proxy["local_stdio_windows"], f"{where}.proxy.local_stdio_windows")
     if "mcp_local_port" in svc:
         port(svc["mcp_local_port"], f"{where}.mcp_local_port")
-    if mode == "herdr":
-        return
     port(svc.get("port"), f"{where}.port")
     if "local_port" in svc and svc["local_port"] != "auto":
         port(svc["local_port"], f"{where}.local_port")
@@ -191,8 +189,6 @@ def read_services(path):
             raise ConfigError("服務名稱格式不正確")
         mapping(svc, FIELDS, name)
         base = {k: v for k, v in svc.items() if k != "hosts"}
-        if "local_windows" in base and (name != "cua" or base.get("mode") != "herdr"):
-            raise ConfigError("local_windows 只允許 services.cua 的 mode: herdr base definition")
         validate_service(base, name)
         hosts = svc.get("hosts", {})
         if not isinstance(hosts, dict):
@@ -201,8 +197,6 @@ def read_services(path):
             if not isinstance(host, str) or not NAME.fullmatch(host):
                 raise ConfigError(f"{name}.hosts 的 Host 名稱格式不正確")
             mapping(override, FIELDS - {"hosts"}, f"{name}.hosts.{host}")
-            if "local_windows" in override:
-                raise ConfigError(f"{name}.hosts.{host}.local_windows 不允許 host override 授權本機")
             validate_service({**base, **override}, f"{name}.hosts.{host}")
     return services
 

@@ -132,7 +132,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_explicit_file_replaces_default_without_merging(self):
         self.write()
-        explicit = self.write({"services": {"cua": {"mode": "herdr"}, "other": {"mode": "herdr"}}}, self.home / "explicit.yaml")
+        explicit = self.write({"services": dict.fromkeys(("one", "two"), self.data["services"]["windows-mcp"])}, self.home / "explicit.yaml")
         self.env["REMOTE_ACCESS_SERVICES"] = str(explicit)
         result = self.run_cli("config", "check")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -151,7 +151,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_unknown_fields_and_invalid_values_fail_before_host_io(self):
         changes = [
-            ("mode", "unsupported"), ("port", 0), ("port", True),
+            ("mode", "unsupported"), ("mode", "herdr"), ("port", 0), ("port", True),
             ("local_port", 99999), ("allow", []), ("allow", "controller"),
             ("needs_desktop", "yes"), ("mdoe", "forward"),
             ("key", {"value": "SECRET_SENTINEL"}),
@@ -185,13 +185,13 @@ class ConfigTest(unittest.TestCase):
 
     def test_duplicate_keys_are_rejected(self):
         self.config.parent.mkdir(parents=True)
-        self.config.write_text("services:\n  cua: {mode: herdr}\n  cua: {mode: tailscale-serve}\n")
+        self.config.write_text("services:\n  x: {mode: ssh-forward}\n  x: {mode: tailscale-serve}\n")
         result = self.run_cli("config", "check")
         self.assertEqual(result.returncode, 1)
         self.assertIn("唯一字串", result.stderr)
 
     def test_empty_or_wrong_root_is_rejected(self):
-        for data in (None, [], {}, {"services": []}, {"services": {}}, {"services": {"cua": {"mode": "herdr"}}, "unknown": True}):
+        for data in (None, [], {}, {"services": []}, {"services": {}}, {**self.data, "unknown": True}):
             with self.subTest(data=data):
                 self.config.parent.mkdir(parents=True, exist_ok=True)
                 self.config.write_text(yaml.safe_dump(data))

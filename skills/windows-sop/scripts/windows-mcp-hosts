@@ -13,7 +13,6 @@ REMOTE_ACCESS_SERVICES 可整份指定另一個檔案；缺檔或損壞就停止
 公開範例在 windows-sop skill 的 services.example.yaml，host 是 ssh config 的 Host。
 REMOTE_ACCESS_*、~/.config/remote-access/、~/.local/state/remote-access/、task 名 remote-access-windows-mcp 是已移除的舊 CLI 留下的名字，
 刻意不改：改名要遷移每台的私人設定、連線記錄與排程，沒有好處。
-services.yaml 裡 mode: herdr／local_windows（cua 條目）只容忍、不處理。
 CUA 不在這支：用 mise 全域任務 cua:remote。Funnel 用 tailscale funnel、quick tunnel 用 cloudflared tunnel、轉別台 port 用 ssh -N -L。
 各子命令的參數看 `windows-mcp-hosts <子命令> --help`。
 """
