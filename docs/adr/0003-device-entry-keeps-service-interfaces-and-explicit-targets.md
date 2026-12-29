@@ -1,5 +1,7 @@
 # 裝置入口保留服務介面，操作必須明確選機
 
+> **部分被取代**：`device-access`、`remote-access` 已移除（[#210](https://github.com/henry5720/agent-config/issues/210)）。host／`local:true` 互斥、不自動選機的規則留在 `windows-mcp-hosts`。以下是當時的決定，不再更新。
+
 新增 `device-access` 作為裝置操作入口，保留 `remote-access` 的連線管理與舊命令；Windows-MCP 繼續用一筆 MCP gateway，CUA 繼續用 CLI／SSH／SFTP／Herdr，不造通用 backend 操作 API。裝置、服務、連線方式分開；AI 依工作與使用者指定選服務，沒有每台／每用途預設或全域排名，失敗不自動換服務或裝置。
 
 `local` 是執行入口所在裝置，不是 Windows session。MCP 保留 `host` 表示 SSH alias（包括名為 local 的 alias），另以互斥的 `local:true` 表示本機，避免改寫舊 alias 的意義；路由欄位不傳上游，遇同名欄位衝突明確停止。新入口缺目標不執行，舊入口的唯一 host 預設與 WSL hostname shortcut 僅留作相容，不擴大到新入口。

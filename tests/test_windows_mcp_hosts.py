@@ -153,46 +153,6 @@ elif action == "stop":
     if "$keep = $false" in script and has("task"):
         (st / "task").unlink()
     print(f"was_running={was}")
-elif action.startswith("cua-"):
-    # 那台的 Cua：workspace（up 開的）、daemon（mine／foreign）、cua/（sftp 放上去的檔案）、
-    # cua-error（cua-up 或 cua-probe 要回的錯誤，內容是「動作 錯誤」）、cua-reply（tool 回的 {code, out, err, png}）
-    import json, re, shutil
-    if read("cua-error").split()[:1] == [action]:
-        print("error=" + read("cua-error").split()[1]); sys.exit(1)
-    if action == "cua-probe":
-        print("state=" + ("none" if not has("workspace") else read("daemon") or "dead"))
-    elif action == "cua-up":
-        (st / "workspace").write_text("")
-        print("daemon=" + {"mine": "running", "foreign": "foreign"}.get(read("daemon"), "started"))
-        if not has("daemon"):
-            (st / "daemon").write_text("mine")
-    elif action == "cua-health":
-        typed = re.search(r'pane run \$CallPane "\$Run (.*?)"', script).group(1)
-        with open(st / "typed", "a") as f:
-            f.write(typed + "\n")
-        reply = json.loads(read("cua-reply") or "{}")
-        print("health=" + (read("cua-health-result") or ("exit" if reply.get("code", 0) else "ok")))
-    elif action == "cua-call":
-        typed = re.search(r'pane run \$CallPane "\$Run (.*?)"', script).group(1)
-        with open(st / "typed", "a") as f:
-            f.write(typed + "\n")
-        infile = st / "cua" / (typed.split()[1] + ".in")
-        (st / "got").write_bytes(infile.read_bytes())
-        infile.unlink()
-        if os.environ.get("FAKE_CUA_DROP"):  # tool 跑了，結果傳回來之前 ssh 斷線
-            sys.exit(255)
-        reply = {"code": 0, "out": "{}", **json.loads(read("cua-reply") or "{}")}
-        for k in ("out", "err", "png"):
-            print(k + "=" + base64.b64encode(reply.get(k, "").encode()).decode())
-        print("code=%s" % reply["code"])
-    elif action == "cua-down":
-        was = int(has("workspace"))
-        if read("daemon") == "mine":
-            (st / "daemon").unlink()
-        if was:
-            (st / "workspace").unlink()
-        shutil.rmtree(st / "cua", ignore_errors=True)
-        print(f"others={int(has('daemon'))}\nwas_running={was}\nclean=1")
 """
 
 # 假 sftp：`sftp -b - <host>` 從 stdin 讀批次指令，put 的檔案內容放到那台的 keyfile；argv 記在 calls
@@ -209,10 +169,7 @@ if os.environ.get("FAKE_SFTP_FAIL"):
     sys.exit(1)
 for line in sys.stdin:
     words = shlex.split(line)
-    if words[:1] == ["put"] and words[2].startswith(".remote-access-cua/"):
-        (st / "cua").mkdir(exist_ok=True)
-        (st / "cua" / words[2].rsplit("/", 1)[1]).write_bytes(Path(words[1]).read_bytes())
-    elif words[:1] == ["put"]:
+    if words[:1] == ["put"]:
         (st / "keyfile").write_text(Path(words[1]).read_text())
         (st / "putfrom").write_text(words[1])
 """
@@ -933,8 +890,3 @@ class KeyTest(ServeFixture):
         self.assertEqual(code, 1, out)
         # 新 key 已經存下來：重跑 up 就能補
         self.assertIn("up windows-mcp box", out)
-
-
-# ==========================================================================
-# mode: herdr（Cua）：經那台 herdr 的 pane 呼叫
-# ==========================================================================

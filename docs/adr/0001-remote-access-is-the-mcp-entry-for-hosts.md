@@ -1,6 +1,6 @@
 # 多台 Windows 共用一筆 MCP：remote-access 自己當入口，工具帶 host
 
-> **已被取代**：dotfiles 的 [ADR 0009](https://github.com/henry5720/dotfiles/blob/main/docs/adr/0009-official-tools-plus-mise-tasks-no-unified-framework.md) 決定不再用統一框架。多台 Windows-MCP 的入口改由 `windows-mcp-hosts` 提供，`remote-access` 只在移除前保留。以下是當時的決定，不再更新。
+> **已被取代**：dotfiles 的 [ADR 0009](https://github.com/henry5720/dotfiles/blob/main/docs/adr/0009-official-tools-plus-mise-tasks-no-unified-framework.md) 決定不再用統一框架。多台 Windows-MCP 的入口改由 `windows-mcp-hosts` 提供，`remote-access` 已移除（[#210](https://github.com/henry5720/agent-config/issues/210)）。以下是當時的決定，不再更新。
 
 裝置入口與顯式本機選路後由 [ADR 0003](0003-device-entry-keeps-service-interfaces-and-explicit-targets.md) 補充；這裡的 hostname shortcut 僅保留在 legacy 入口。
 

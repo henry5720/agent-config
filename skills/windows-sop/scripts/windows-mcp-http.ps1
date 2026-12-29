@@ -16,7 +16,7 @@ $Usage = @'
   stop         停掉聽 8000 的 windows-mcp → 確認聽 8000 的是 0。key 不換，下次 start 前交出去的那把照樣能用
                聽 8000 的不是 windows-mcp 時不停它，列出 PID 和程式名、exit 1，交給使用者處理
   rotate       跟 stop 一樣先停，再換 key（交出去的那把作廢）、設定綁回 127.0.0.1。懷疑 key 外洩時用
-  auth-header  印出 Authorization: Bearer <key>，給 remote-access 從公網驗證用
+  auth-header  印出 Authorization: Bearer <key>，給從公網驗證用
 
   --host          start 綁的位址，預設 0.0.0.0。ssh 轉發、quick tunnel 用 127.0.0.1；
                   Funnel、tailscale serve 不改寫 Host，用 0.0.0.0（會先檢查防火牆沒放行 inbound）

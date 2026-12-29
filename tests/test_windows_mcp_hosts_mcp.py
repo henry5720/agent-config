@@ -2,7 +2,7 @@
 
 用真的 MCP client（mcp 套件）經 stdio 連 `windows-mcp-hosts mcp windows-mcp`，所以 initialize、tools/list、tools/call
 都走真的協定。上游換成假的 MCP server（FAKE_UPSTREAM，streamable HTTP 帶 key 檢查，或 stdio）；
-ssh、curl 沿用 test_remote_access 的假指令。forward 的機器用 fake_up 直接寫 up 會留下的記錄
+ssh、curl 沿用 test_windows_mcp_hosts 的假指令。forward 的機器用 fake_up 直接寫 up 會留下的記錄
 （connected、<服務>-<host>.json、假 ssh 的 master 檔），再把假 server 開在記下的本機 port 上，當成 ssh 轉過來的。
 """
 import base64

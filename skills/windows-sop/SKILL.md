@@ -41,7 +41,7 @@ Windows-MCP、Cua 的工具清單與選項由它們自己的文件管；這份�
 
 服務故障、權限或使用者擋下來時停，回報失敗與未驗範圍；要換服務先請使用者決定。都沒裝時問使用者，不自動安裝。CUA 原生 local transport 尚未提供，不能把它當 Windows-MCP 的本機路徑。
 
-新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。要從別台起、收時，加入控制端私人 `services.yaml`；公開的格式範例在 [services.example.yaml](services.example.yaml)，用 `windows-mcp-hosts config check` 驗。
+新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。要從別台起、收時，加入控制端私人 `services.yaml`；公開的格式範例在 [services.example.yaml](services.example.yaml)，用 `windows-mcp-hosts config check` 驗；部署方式看 dotfiles 的[部署遠端工具的私人配置](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/configuration.md)。配置路徑、環境變數、state 和 task 仍叫 `remote-access`，刻意不改名：要遷移每台的私人設定與排程，沒有好處。
 
 不管哪種，〈[操作時](#操作時)〉都適用。
 
@@ -51,9 +51,9 @@ Windows-MCP、Cua 的工具清單與選項由它們自己的文件管；這份�
 
 - **同一台**（原生 Windows，或有 Windows interop 的 WSL）→ 用 `windows-mcp` 工具帶 `local:true`，依已配置的 native／WSL stdio，不起 HTTP server、不讀 remote key。`host` 仍是 SSH alias；新入口不按 alias／hostname 猜本機。stdio 可用與登入桌面 session 另驗。
 - **別台，ssh 得到那台**（tailnet 內）→ [別台的 agent](#別台的-agent)。
-- **別台，ssh 不到**（agent 在 tailnet 外，要開 Funnel、quick tunnel）→ 照 [reference.md〈ssh 不到那台：手動起 server〉](reference.md#ssh-不到那台手動起-server)。
+- **別台，ssh 不到**（agent 在 tailnet 外，要開 Funnel、quick tunnel）→ 照 [reference.md〈ssh 不到那台：手動起 server〉](reference.md#ssh-不到那台手動起-server)起 server，再照 [tailnet-outside.md](tailnet-outside.md) 開公開網址。
 
-server 本身的坑（400、307、session）看 [reference.md](reference.md)；連線的坑看 `remote-access` 的 reference.md（Funnel、quick tunnel 的坑）。
+`up` 的錯誤訊息和 server 本身的坑（400、307、session）看 [reference.md](reference.md)。
 
 ### 第一次安裝
 
@@ -65,7 +65,7 @@ Windows-MCP 是第三方開源專案（[CursorTouch/Windows-MCP](https://github.
 
 ### 別台的 agent
 
-在 agent 這台跑 `scripts/windows-mcp-hosts`（`up`、`ps`、`down`、`key`，參數看 `--help`，起、收的流程寫在 `up`、`down` 的說明）。那台 Windows 只要有 windows-mcp、ssh、tailscale，不用有 skill 目錄。服務名是 `windows-mcp`。第一次在那台建常駐 task 要加 `--create-task`，task 會一直留著，先問使用者；客戶機器在 services.yaml 設 `keep: false`，不加 `--create-task`。這支只補 windows-mcp 自己的：
+在 agent 這台跑 `scripts/windows-mcp-hosts`（`up`、`ps`、`down`、`key`，參數看 `--help`，起、收的流程寫在 `up`、`down` 的說明）。那台 Windows 只要有 windows-mcp、ssh、tailscale，不用有 skill 目錄。服務名是 `windows-mcp`。第一次在那台建常駐 task 要加 `--create-task`，task 會一直留著，先問使用者；客戶機器在 services.yaml 設 `keep: false`，不加 `--create-task`。沒帶 host 的 `ps`、`key rotate` 會連到 `~/.local/state/remote-access/connected` 記的每一台：裡面有客戶機器時先問，或只查一台。這支只補 windows-mcp 自己的：
 
 - **key**：agent 這台第一次用先跑 `windows-mcp-hosts key init`（key 存在 `~/.config/windows-mcp/auth.env`）。key 由 CLI 產生、經 sftp 送過去，你和使用者都不用看到或搬它。客戶機器用另一個變數（`--key-env`），不跟自己的機器共用。
 - **起好之後**：用 `windows-mcp` 的工具、`host` 帶那台，先跑 `Screenshot`。session 裡的 `windows-mcp` 只有 `list_hosts` 時打 `/mcp` 重連一次。

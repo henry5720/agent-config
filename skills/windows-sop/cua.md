@@ -13,7 +13,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 
 ## 選路
 
-先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。Windows 本機沒有任務，直接用官方 `cua-driver`。清單裡沒有 `cua:remote` 表示這台還沒部署，回報後請使用者部署（舊的 remote-access CUA 入口已刪）。
+先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。Windows 本機沒有任務，直接用官方 `cua-driver`。清單裡沒有 `cua:remote` 表示這台還沒部署，回報後請使用者部署。
 
 | agent 在哪 | 起 | 查 | 停 | call |
 |---|---|---|---|---|
