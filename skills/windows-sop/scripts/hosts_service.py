@@ -31,7 +31,7 @@ verify.same_as_host 是 JSON 欄位名稱：這台經轉發打到的那個欄位
 那台查不到值（ssh 斷、逾時）時是「比對不了」：轉發留著、exit 1，不當成接錯。
 stop.keep_running 的服務 down 只關轉發，服務留在那台（browser 的 Chrome 和分頁留給使用者）。
 
-mode: herdr 的服務（cua）不在這支：改用 mise 全域任務 cua:remote。
+Cua 不在這支：用 mise 全域任務 cua:remote。
 
 ps：查這台 up 過的（服務、host）：up 成功時記到 ~/.local/state/remote-access/connected，down 收乾淨時刪掉。
 記錄只決定查哪幾台，在不在跑照樣即時查（tailscale-serve 模式查那台的 serve 狀態、port 有沒有在聽；ssh-forward 模式查 ssh -O check），
