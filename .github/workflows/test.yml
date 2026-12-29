@@ -19,7 +19,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: |
           uv run --isolated --no-project --with-requirements tests/requirements.txt \
-            python3 -B -m unittest discover -s tests -v
+            python3 -B tests/run_tests.py
 
   windows:
     # Windows HTTP adapter 與 native gateway 跑原生 fixture；不啟動真桌面服務
@@ -41,11 +41,11 @@ jobs:
           $v = & $env:TEST_POWERSHELL -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
           "$env:TEST_POWERSHELL $v"
           if (([version]$v).Major -ne ${{ matrix.major }}) { "要 ${{ matrix.major }}.x"; exit 1 }
-          uv run --isolated --no-project python -B -m unittest discover -s tests -p test_windows_sop.py -v
+          uv run --isolated --no-project python -B tests/run_tests.py -p test_windows_sop.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_windows_native_mcp.py -v
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p test_windows_native_mcp.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p 'test_device*.py' -v
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p 'test_device*.py'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B -m unittest discover -s tests -p test_windows_mcp_selection.py -v
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p test_windows_mcp_selection.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
