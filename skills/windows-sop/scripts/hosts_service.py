@@ -24,7 +24,7 @@ down 多做 ssh -O exit；轉發開著沒看 ssh -O check。
 ControlMaster 的 socket、每台挑到的 port 和用的 key 變數（<服務>-<host>.json）在 ~/.local/state/remote-access/。
 
 沒有 key 的服務（browser）：不送 key、不寫設定檔，只 `schtasks /run` 叫起服務的 skill 建好的 task，
-task 不在就報錯（remote-access 不建）；那台已經在聽（使用者開著的 Chrome）就不叫 task、只開轉發；
+task 不在就報錯（這支不建）；那台已經在聽（使用者開著的 Chrome）就不叫 task、只開轉發；
 命令列對得上 match 的行程開著卻沒聽 port（chrome-agent profile 沒帶 9222）就請使用者先關掉。驗證打 verify.path 要回 expect_without。
 verify.same_as_host 是 JSON 欄位名稱：這台經轉發打到的那個欄位，要跟那台自己打 127.0.0.1:<port> 的一樣，
 不一樣就是接到別支，收掉轉發、報錯（browser 的 webSocketDebuggerUrl 只比路徑 /devtools/browser/<guid>）。
@@ -77,7 +77,7 @@ ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # key 會寫進 TOML 字串，只收不用跳脫的字元
 KEY_RE = re.compile(r"[A-Za-z0-9._~+/=-]{16,}")
 TASK_NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
-# local_port: auto 時 forward 從這段挑（remote-access SKILL.md 本機 port 總表）
+# local_port: auto 時 forward 從這段挑（dotfiles docs/how-to/remote-access/README.md 的本機 port 總表）
 AUTO_PORTS = range(18000, 18100)
 # verify.same_as_host、verify.path 會拼進 PowerShell
 FIELD_RE = re.compile(r"[A-Za-z0-9_-]+")
@@ -424,7 +424,7 @@ def resolve(args):
         die(f"{args.service} 在 {args.host} 的 mode 是 {svc.get('mode')}：只支援 {'、'.join(PS_BY_MODE)}")
     if svc["mode"] == "ssh-forward":
         if not svc.get("local_port"):
-            die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 remote-access 的本機 port 總表）")
+            die(f"{args.service} 要有 local_port 才能走 forward（數字或 auto，本機 port 照 dotfiles 的本機 port 總表）")
         svc["auto_port"] = svc["local_port"] == "auto"
         # up 時再決定的 port：auto 先當 AUTO_PORTS 第一個（up 時挑），寫死的就是那個
         svc["want_port"] = AUTO_PORTS.start if svc["auto_port"] else int(svc["local_port"])
@@ -619,7 +619,7 @@ def cmd_up(args):
                 f"（browser：chrome-agent profile 的 Chrome 開著但沒開 {svc['port']}）：請使用者先關掉它再 up")
         if state.get("task") != "1":
             die(f"{args.host} 還沒有 task {svc['task']['name']}：{args.service} 的 task 由服務的 skill 建（問過使用者），"
-                "remote-access 不建")
+                "windows-mcp-hosts 不建")
     if keyed and state.get("task") != "1" and svc["task"]["keep"] and not args.create_task:
         die(f"{args.host} 還沒有常駐 task {svc['task']['name']}：它會一直留在那台，問過使用者後加 --create-task 再跑")
 
@@ -641,7 +641,7 @@ def cmd_up(args):
         code, out = win(args.host, ps_script("start", PS_RUN, svc))
     if code != 0 or out.get("started") != "1":
         reason = {
-            "notask": "task 不在（加 --create-task 建）" if keyed else "task 不在（由服務的 skill 建，remote-access 不建）",
+            "notask": "task 不在（加 --create-task 建）" if keyed else "task 不在（由服務的 skill 建，windows-mcp-hosts 不建）",
             "noexe": "那台找不到 windows-mcp（照 windows-sop 裝）",
             "taskcreate": "建 task 失敗",
             "nolisten": f"server 30 秒內沒在 {svc['port']} 起來（桌面 session 有沒有登入著；其他原因看服務的 skill）",
@@ -659,7 +659,7 @@ def cmd_up(args):
         cannot_compare(args, svc, key_env)
     if not ok:
         stop(args.host, svc)
-        die("驗證沒過，起了一半的已收掉。看 remote-access 的 reference.md")
+        die("驗證沒過，起了一半的已收掉。看 windows-sop 的 reference.md")
     via = f"（ssh 轉到 {args.host} 的 {svc['port']}）" if forward else ""
     say(f"網址：{url}{path}{via}")
     say_mcp(svc, url + path, key_env, args.host)

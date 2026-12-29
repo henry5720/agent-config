@@ -13,7 +13,7 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 
 ## 選路
 
-先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。Windows 本機沒有任務，直接用官方 `cua-driver`。清單裡沒有 `cua:remote` 表示這台還沒部署，回報後請使用者部署（舊的 remote-access CUA 入口已刪）。
+先找共用任務：`mise -C $HOME tasks ls --global --json`，看 `cua:remote` 的 `description`、`usage`。一律用 `mise -C $HOME run <任務>`（原因見 dotfiles 的 [mise〈坑〉](https://github.com/henry5720/dotfiles/blob/main/docs/tools/mise.md#坑)）。Windows 本機沒有任務，直接用官方 `cua-driver`。清單裡沒有 `cua:remote` 表示這台還沒部署，回報後請使用者部署。
 
 | agent 在哪 | 起 | 查 | 停 | call |
 |---|---|---|---|---|
@@ -22,9 +22,9 @@ Cua Driver 的工具怎麼用（讀 → 動 → 驗、`element_token`、截圖�
 
 完成條件：
 
-- 起：`up` 印 `started in herdr workspace cua` 加官方 `status`（herdr 裡看得到 `cua` workspace），或 `already running ...`（別人的，不接管），exit 0；`cua` workspace 已開著就不重開。`serve` 15 秒內沒起來會印 pane 輸出、關掉 `cua` workspace、exit 1；輸出帶 `session 0` 就停：那台的 herdr server 不在桌面 session，照 `herdr-sop` 的 server.md 回報。
+- 起：`up` 印 `started in herdr workspace cua` 加官方 `status`（herdr 裡看得到 `cua` workspace），或 `already running ...`（別人的，不接管），exit 0；`cua` workspace 已開著且 Driver 在跑就不重開，沒在跑會關掉重開。`serve` 15 秒內沒起來會印 pane 輸出、關掉 `cua` workspace、exit 1；輸出帶 `session 0` 就停：那台的 herdr server 不在桌面 session，照 `herdr-sop` 的 server.md 回報。
 - 停：`down` 關 `cua` workspace、確認 `status` 回 `not running`，exit 0。沒有 `cua` workspace 時什麼都不動、exit 1，Driver 若還在就是別人的，回報，不改用別的方式殺。
-- `cua:remote` 的 `ps`、`call` 和 `up`／`down` 查 status 的步驟用臨時 herdr workspace，跑完自己關；只有 `up` 開的 `cua` workspace 留著，Driver 隨它的生滅（herdr server 重啟時會不會一起結束，沒驗證過）。
+- `cua:remote` 的 `ps`、`call` 和 `up`／`down` 查 status 的步驟用臨時 herdr workspace，跑完自己關；只有 `up` 開的 `cua` workspace 留著，Driver 隨它的生滅（herdr server 重啟後會還原空的 `cua` workspace，Driver 不會回來，再 `up` 一次）。
 - `cua:remote` 印「結果不確定」（查 status 等超過 60 秒，`call` 等超過 120 秒）：先跑 `cua:remote <host> ps` 看實際狀態，再決定要不要重跑 `up`／`down`。
 
 ## 從 Linux call

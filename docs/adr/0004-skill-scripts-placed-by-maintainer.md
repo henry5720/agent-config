@@ -1,7 +1,7 @@
 # Skill 可以附帶 CLI 與腳本，照誰維護決定放 agent-config 還是 dotfiles
 
 官方工具優先（dotfiles [ADR 0008](https://github.com/henry5720/dotfiles/blob/main/docs/adr/0008-reuse-official-tools.md)）之後，
-容易推成「agent-config 只放 skill 專用、沒有獨立用途的輔助腳本」。這條太嚴：`device-access`、`remote-access`
+容易推成「agent-config 只放 skill 專用、沒有獨立用途的輔助腳本」。這條太嚴：`windows-mcp-hosts`
 這類腳本人也會直接跑，照那條就得搬去 dotfiles，跟 skill 分開維護，skill 改步驟時腳本不會跟著改。
 
 改成照誰維護決定放哪：

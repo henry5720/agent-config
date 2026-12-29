@@ -1,4 +1,4 @@
-"""私人服務配置：選檔、離線驗證與安全錯誤；不連真實裝置。"""
+"""windows-mcp-hosts 的私人服務配置：選檔、離線驗證與安全錯誤；不連真實裝置。"""
 import copy
 import os
 import subprocess
@@ -10,8 +10,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / "skills" / "remote-access"
-ENTRY = SKILL / "scripts" / "remote-access"
+SKILL = ROOT / "skills" / "windows-sop"
+ENTRY = SKILL / "scripts" / "windows-mcp-hosts"
 EXAMPLE = SKILL / "services.example.yaml"
 
 
@@ -75,7 +75,7 @@ class ConfigTest(unittest.TestCase):
     def test_example_is_valid_only_when_explicitly_selected(self):
         result = self.run_cli("config", "check", "--file", str(EXAMPLE))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("3 個服務", result.stdout)
+        self.assertIn("1 個服務", result.stdout)
         self.assertFalse(self.config.exists())
 
     def test_constructor_errors_never_disclose_private_scalars(self):
@@ -132,12 +132,11 @@ class ConfigTest(unittest.TestCase):
 
     def test_explicit_file_replaces_default_without_merging(self):
         self.write()
-        explicit = self.write({"services": {"only-cua": {"mode": "herdr"}}}, self.home / "explicit.yaml")
+        explicit = self.write({"services": {"cua": {"mode": "herdr"}, "other": {"mode": "herdr"}}}, self.home / "explicit.yaml")
         self.env["REMOTE_ACCESS_SERVICES"] = str(explicit)
         result = self.run_cli("config", "check")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("1 個服務", result.stdout)
-        self.assertNotIn("3 個服務", result.stdout)
+        self.assertIn("2 個服務", result.stdout)
 
     def test_missing_or_invalid_explicit_file_never_falls_back(self):
         self.write()

@@ -207,11 +207,6 @@ def read_services(path):
     return services
 
 
-def cua_local_enabled(name, definition):
-    """只看已驗證的 base 許可；不解析 host override、不探測或啟服務。"""
-    return name == "cua" and definition.get("mode") == "herdr" and definition.get("local_windows") is True
-
-
 def load_services(path=None):
     path = Path(path) if path is not None else services_path()
     try:

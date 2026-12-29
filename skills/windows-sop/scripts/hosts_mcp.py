@@ -222,7 +222,7 @@ class Proxy:
 
     def pick(self, host, local=UNSET):
         try:
-            selection = explicit_target(host, local, required=True)
+            selection = explicit_target(host, local)
         except ValueError as error:
             raise ToolError(str(error)) from None
         if selection == "local":

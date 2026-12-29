@@ -30,7 +30,7 @@ services:
     # tailscale-serve 轉進來時 server 看到的是呼叫端的 tailnet IP，寫 127.0.0.1 會全部 403（#137 prototype）
     allow: [agent-controller]
     # ssh-forward 模式（hosts 底下對 tailscale-serve 連不到的機器設 mode: ssh-forward）時 agent 這台接的本機 port。
-    # auto：up 從 18000–18099 挑沒被佔的（remote-access 的 SKILL.md 本機 port 總表），挑到的 ps 列出來；
+    # auto：up 從 18000–18099 挑沒被佔的（dotfiles docs/how-to/remote-access/README.md 的本機 port 總表），挑到的 ps 列出來；
     # hosts.<host> 寫數字就用那個，被佔時報錯不換。ssh-forward 不用 allow：server 綁 127.0.0.1，只有 ssh 轉得進來
     local_port: auto
     # windows-mcp-hosts mcp windows-mcp：mcp.yaml 一筆接所有 up 過的機器，工具多一個 host 參數（#169）

@@ -45,7 +45,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p test_windows_native_mcp.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p 'test_device*.py'
+          uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p test_windows_mcp_hosts_ssh.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --isolated --no-project --with-requirements tests/requirements.txt python -B tests/run_tests.py -p test_windows_mcp_selection.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

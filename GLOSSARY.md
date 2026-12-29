@@ -106,7 +106,7 @@ _Avoid_: 交接（那是 issue 換手）
 - 一個 **Client** 可以讀多個 **Target**（OpenCode 同時讀 claude、codex 兩個的目錄）
 - **Own skill** 和 **Third-party skill** 都在 **Source** 裡；**Local skill** 只在 **Target** 裡
 - 一個操作不是 **HITL 操作**就是 **AFK 操作**；**人工步驟**只出現在 **HITL 操作**裡
-- agent 在一台 **已配置主機** 上，經 remote-access 操作一到多台 **Host** 上的服務
+- agent 在一台 **已配置主機** 上，經 ssh 或 windows-mcp-hosts 操作一到多台 **Host** 上的服務
 
 ## Flagged ambiguities
 

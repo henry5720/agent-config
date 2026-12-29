@@ -13,12 +13,12 @@ def reject_local_abbreviations(argv):
                 raise ValueError("請完整使用 --local 或 --local-port；選機相關旗標不接受縮寫")
 
 
-def explicit_target(host, local=UNSET, *, required=True, local_label="local:true"):
+def explicit_target(host, local=UNSET):
     """只驗互斥／缺目標；host 字面 local 永遠仍為 SSH alias。"""
     if local is not UNSET:
         if local is not True or host is not None:
-            raise ValueError(f"請只選 host 或 {local_label}，兩者互斥")
+            raise ValueError("請只選 host 或 local:true，兩者互斥")
         return "local"
-    if required and not host:
-        raise ValueError(f"請指定 host（SSH alias）或 {local_label}；不會自動選擇裝置")
-    return "ssh" if host is not None else None
+    if not host:
+        raise ValueError("請指定 host（SSH alias）或 local:true；不會自動選擇裝置")
+    return "ssh"
