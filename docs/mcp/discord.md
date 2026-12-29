@@ -60,8 +60,8 @@ Claude 有官方的 [channels](https://code.claude.com/docs/en/channels)，不�
 
 ```bash
 claude mcp add discord -s user -e 'DISCORD_TOKEN=${DISCORD_TOKEN}' -e DISCORD_MCP_TOOLSETS=discovery,messages \
-  -- npx -y @pasympa/discord-mcp@2.4.0
-codex mcp add discord --env DISCORD_MCP_TOOLSETS=discovery,messages -- npx -y @pasympa/discord-mcp@2.4.0
+  -- npx -y @pasympa/discord-mcp@2.8.0
+codex mcp add discord --env DISCORD_MCP_TOOLSETS=discovery,messages -- npx -y @pasympa/discord-mcp@2.8.0
 ```
 
 Codex 的 token 要從環境轉進去：在 `~/.codex/config.toml` 的 `[mcp_servers.discord]` 加 `env_vars = ["DISCORD_TOKEN"]`，

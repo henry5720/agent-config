@@ -6,7 +6,7 @@ servers:
     command: npx
     args:
       - -y
-      - chrome-devtools-mcp@1.10.1
+      - chrome-devtools-mcp@1.17.0
       - --browser-url=http://127.0.0.1:9222
       - --no-usage-statistics
       - --no-performance-crux
@@ -23,10 +23,10 @@ servers:
         fromEnv: CONTEXT7_API_KEY
     targets: [claude, codex, opencode, pi]
   # 讓 agent 用自己的 Discord bot 讀、發訊息。設定步驟見 docs/mcp/discord.md。
-  # token 由 dotfiles export DISCORD_TOKEN，不進 repo。只開 discovery、messages（25 個工具），全開 100 個約吃 35k tokens。
+  # token 由 dotfiles export DISCORD_TOKEN，不進 repo。只開 discovery、messages（27 個工具），全開 100 個約吃 35k tokens。
   discord:
     command: npx
-    args: ["-y", "@pasympa/discord-mcp@2.4.0"]
+    args: ["-y", "@pasympa/discord-mcp@2.8.0"]
     env:
       DISCORD_TOKEN: {fromEnv: DISCORD_TOKEN}
       DISCORD_MCP_TOOLSETS: discovery,messages

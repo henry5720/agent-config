@@ -36,7 +36,9 @@ skillshare mcp serve --check [--target NAME]         # List skipped, editable an
   unsupported and cannot bypass a conflict.
 - `--target none` (YAML `targets: []`) keeps a server in Skillshare and writes it to no
   client; the next sync removes entries it had. Omitting `--target` inherits
-  `mcp.targets` instead, and fails when that is empty. Not valid with `--disabled`.
+  `mcp.targets` instead, and fails when that is empty — except for a named `mcp import`,
+  which keeps an existing entry's `targets` on `--replace` and otherwise falls back to
+  the `--from` client when `mcp.targets` is empty and the server is not shared with projects. Shared servers follow their projects. Not valid with `--disabled`.
 - `add`, `edit`, `import` and `remove` save the source only. Add `--sync` to write the
   Agent files too. `sync --all` includes MCP along with skills, agents and extras.
 - Scripted `edit` accepts `--url`, repeated `--target`, `--tools-allow`,
@@ -55,7 +57,8 @@ skillshare mcp serve --check [--target NAME]         # List skipped, editable an
   an unresolved host, an unpinned package or image (`pin`) or an unsynced entry is only a warning. In global mode it also checks
   servers under `mcp.projects`; `--json` marks each with its `project` root.
 - `mcp check --live [--timeout 10s]` also starts each local server (your environment plus
-  its `env`) and POSTs to each remote one, skipping servers with a static error. A 401 is a
+  its `env`) and POSTs to each remote one, skipping servers with a static error. A local server that exits before it answers
+  anything is started a second time. A 401 is a
   warning with the resource metadata URL; it never signs in. Use it only for trusted
   servers. `--json` adds `live: {protocolVersion, serverInfo, tools, toolNames, toolTokens}`; the
   info line shows `~N tokens`, an estimate of every tool's name, description and schema, saved
@@ -478,6 +481,8 @@ skillshare sync mcp -p
 
 ## Several projects from the global config
 
+If a folder listed in `mcp.projects` is missing, sync warns with its path and skips it without creating it. Other projects and global entries still sync. When the folder returns, sync resumes managing its entries.
+
 `mcp.projects` in the global config writes project files for many folders in one sync,
 without a `.skillshare/config.yaml` in each. Keys are absolute paths or start with `~`.
 Each project takes `targets` and `servers`; missing `targets` inherit the global ones.
@@ -531,6 +536,12 @@ mcp:
     `targets` and `tools` replace the server's, `piOptions` and `options` merge key by key.
     `command`, `args`, `url`, `headers` and `env` cannot be overridden. Dropping the server from
     that root's `use`, removing it, or making it global drops the override.
+  - An override of a global server (one not marked `global: false`) takes only
+    `piOptions.exposure` and `piOptions.toolExposure`. Sync writes them, with the
+    `toolExposure` a tool policy needs, as Pi's project override in that root's `.pi/mcp.json`;
+    nothing goes to other Agents, or when Pi does not load the server there. A root cannot also
+    turn that server off or define its own of that name. Turning it off there, removing it, or
+    making it shared drops the override. The project's **MCP** tab has a pencil for it.
   - No command edits `use` or `overrides`, and existing per-project copies are not converted. Edit
     `config.yaml`, or use the dashboard: **Loads in** in the server dialog or
     **Projects** in a shared server's expanded row on the **MCP** page, and
