@@ -35,7 +35,7 @@ skillshare audit --analyzer static # Run only the static analyzer
 | `--json` | Same as `--format json` (deprecated) |
 | `--quiet, -q` | Only show skills with findings + summary |
 | `--no-tui` | Disable interactive TUI, print plain text |
-| `--respect-accepted` | Do not fail on findings accepted earlier with `--force`; JSON marks them `acknowledged`, SARIF adds `suppressions` |
+| `--respect-accepted` | Do not fail on findings accepted earlier with `--force` or on the dashboard's Audit page (**Accept**, **Undo accept**); JSON marks them `acknowledged`, SARIF adds `suppressions` |
 | `--yes, -y` | Skip large-scan confirmation prompt |
 | `--init-rules` | Create a starter `audit-rules.yaml` |
 | `-h, --help` | Show help |
@@ -140,9 +140,16 @@ skillshare audit rules enable <id>              # Re-enable rule
 skillshare audit rules severity <id> <level>    # Override severity
 skillshare audit rules reset                    # Restore built-in defaults
 skillshare audit rules init                     # Create starter audit-rules.yaml
+skillshare audit rules builtin                  # Show whether built-in rules run
+skillshare audit rules builtin off --yes        # Turn off all built-in rules
+skillshare audit rules builtin on               # Turn them back on with their overrides
 ```
 
-Audit exits `0` when findings are below the threshold, `1` for threshold findings, and `2` for execution, usage, configuration, or scan errors. Scan errors take precedence over findings. With `--respect-accepted`, findings accepted earlier with `--force` do not count toward `1`. Declining the large-scan confirmation exits `0` without scanning. Audits launched from `list` use the same exit codes.
+`builtin off` writes `builtin: false` to the mode's `audit-rules.yaml` and asks first unless `--yes`; with `--format json` it requires `--yes`. Every built-in regex rule stops, including rules later releases add, while custom rules and built-in IDs replaced with their own `regex` keep running. The `bundled-*` checks and `whitespace-padding` are checks in code, not regex rules, so they keep running unless disabled by ID. Overrides stay saved for `builtin on`. The innermost file that sets `builtin` decides; `-p` always records the choice in the project file. While off, `audit` says so (JSON `summary.builtinRulesOff`). Analyzer findings without a rule (structural, dataflow, tier, cross-skill, header, integrity, metadata) keep coming; limit them with `audit.enabled_analyzers`. Turning built-in rules off removes protection the user may rely on, so run it only on the user's explicit request.
+
+Unknown ids and patterns are refused. Checks without a rule of their own (`tier-*`, `cross-skill-*`, `dataflow-taint`) have a fixed severity; most can still be disabled. Disable `content-integrity` for the `content-*` findings.
+
+Audit exits `0` when findings are below the threshold, `1` for threshold findings, and `2` for execution, usage, configuration, or scan errors. Scan errors take precedence over findings; every report then names what was not scanned (JSON `summary.scanFailures`), and the risk is `unknown` instead of `clean`. With `--respect-accepted`, findings accepted earlier do not count toward `1`. Declining the large-scan confirmation exits `0` without scanning. Audits launched from `list` use the same exit codes.
 
 ## Custom Audit Rules
 
@@ -214,7 +221,7 @@ Direct-file disguise classification uses the filename, not ancestor directories.
 
 ## Sensitive Destinations and Deserializers
 
-Metadata hosts are detected in every admitted text format. Prose, configuration data and text fences are HIGH; recognized source files, shebang scripts and the code fences listed below give other metadata mentions CRITICAL context. A recognized request is CRITICAL only when its parsed URL hostname matches a metadata host; a public URL with a metadata address only in its path or query stays HIGH. HIGH warns at the default CRITICAL threshold and blocks at a HIGH threshold. Explicit severity overrides take precedence; full custom regex replacements use their configured severity. Internal literal request targets are MEDIUM; direct request-input targets or interpolated hosts are MEDIUM with confidence 0.6. Language-scoped unsafe Python/PHP/Ruby/JavaScript deserialization is HIGH. Python YAML SafeLoader/CSafeLoader and torch `weights_only=True` are recognized only in the matching call. These are static signatures, not runtime SSRF or data-provenance guarantees.
+Metadata hosts are detected in every admitted text format. Prose, configuration data and text fences are HIGH; recognized source files, shebang scripts and the code fences listed below give other metadata mentions CRITICAL context. A recognized request is CRITICAL only when its parsed URL hostname matches a metadata host; a public URL with a metadata address only in its path or query stays HIGH. HIGH warns at the default CRITICAL threshold and blocks at a HIGH threshold. Explicit severity overrides take precedence; full custom regex replacements use their configured severity. Internal literal request targets are MEDIUM; direct request-input targets or interpolated hosts are MEDIUM with confidence 0.6. Language-scoped unsafe Python/PHP/Ruby/JavaScript deserialization is HIGH. Python YAML SafeLoader/CSafeLoader and torch `weights_only=True` are recognized only in the matching call. These are static signatures, not runtime SSRF or data-provenance guarantees. A metadata literal assigned to a variable carries `relatedLocations` in JSON and text output pointing at same-file uses of that variable (`membership-check`, `comparison`, or `reference`); an inline check is reported on the finding line. That context never lowers severity.
 
 Metadata code context recognizes `.sh`, `.bash`, `.zsh`, `.fish`, `.py`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.rb`, `.php`, `.php3`, `.php4`, `.php5`, `.phtml`, `.go`, `.rs`, `.swift`, `Makefile` and `Dockerfile` (case-insensitive). Markdown fences qualify when unlabelled or labelled with one of those extension names other than the JavaScript module and JSX ones (`mjs`, `cjs`, `jsx`, `mts`, `cts`, `tsx`), or `python`, `javascript`, `typescript`, `ruby`, `shell`, `console`, `golang`, `rust`, `makefile`, `dockerfile`. Other fence labels (including `http`, `powershell`, `pwsh`, `node`, `jsx`, `tsx`, `java`) retain HIGH unless a recognized literal request targets metadata. Terminal sentence periods after IPv4 metadata addresses or the recognized metadata hostname are accepted; hostname suffixes such as `.example.com` do not match. Extensionless notes without a first-line shebang remain HIGH unless a recognized request targets metadata; a shebang after an initial BOM is recognized.
 

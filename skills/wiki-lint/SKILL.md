@@ -15,7 +15,7 @@ You are performing a health check on an Obsidian wiki. Your goal is to find and 
 **Writing profile:** Before drafting or rewriting natural-language Markdown, read and apply the `Writing Profile Resolution` section in `llm-wiki/SKILL.md`. Framework schema, provenance, safety, and operation-specific requirements take precedence.
 Apply `WRITING.md` preferences only to generated consolidation reports; deterministic findings and fixes keep their existing formats.
 
-1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (inline `@name` override → walk up CWD for `.env` → global config → prompt setup). This gives `OBSIDIAN_VAULT_PATH` plus any `OBSIDIAN_ALLOWED_LIFECYCLES`, `OBSIDIAN_ALLOWED_RELATIONSHIP_TYPES`, `OBSIDIAN_REQUIRED_TRUST_FIELDS`, and `OBSIDIAN_SCHEMA_SOURCE` values.
+1. **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md` (inline `@name` override → walk up CWD for `.env` or a vault folder → global config → prompt setup). This gives `OBSIDIAN_VAULT_PATH` plus any `OBSIDIAN_ALLOWED_LIFECYCLES`, `OBSIDIAN_ALLOWED_RELATIONSHIP_TYPES`, `OBSIDIAN_REQUIRED_TRUST_FIELDS`, and `OBSIDIAN_SCHEMA_SOURCE` values.
 2. **Read owner rules** — if `$OBSIDIAN_VAULT_PATH/AGENTS.md` exists, read it before interpreting any schema. Owner rules override framework defaults.
 3. **Form the effective schema** — record the schema source locator plus effective required/optional frontmatter, lifecycle values, relationship types, and provenance markers. Framework values are defaults; preserve owner extensions and relaxed requiredness exactly. Never coerce an owner type to a framework type.
 4. Read `index.md` for the full page inventory
@@ -96,6 +96,8 @@ Pages whose `updated` timestamp is old relative to their sources.
 - Flag pages where sources have been modified after the page was last updated
 
 **Uncovered sources.** `obsidian-wiki lint` reports `uncovered_sources`: `.manifest.json` entries whose `pages_produced`/`pages_created`/`pages_updated` list is empty (`no_pages`) or names only pages that no longer exist (`pages_missing`). Each one is a source the vault says it ingested but no page now carries. A warning. For each, re-ingest the source, or point the manifest entry at the page that absorbed it (after a rename or `wiki-dedup` merge). Never delete the entry to silence the finding.
+
+**Missing sources.** `obsidian-wiki lint` reports `missing_sources`: a source file that is gone from the vault while pages built from it (`pages`) remain, so their claims can no longer be checked. A warning. Show the user each one and ask whether the file should come back (from git or a backup) or the source should go. For the second, `obsidian-wiki sources remove <source>` is a dry run that shows which pages nothing else supports. Never archive or delete a page only because its source is missing.
 
 **Broken citations (line-level).** `obsidian-wiki lint` reports `broken_citations`: `^[file.md:42-58]` markers that don't lead to real lines (`missing_file`, `ambiguous_file`, `past_end_of_file`, `bad_line_range`, `blank_lines`, `file_has_no_lines`). A warning. Open the source, find the lines that support the claim and correct the range. If no line supports it, the claim is the problem: fix it or mark it `^[inferred]`. Never adjust a range only to silence the warning.
 

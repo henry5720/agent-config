@@ -610,7 +610,8 @@ Everywhere below, "the global config dir" means `$(obsidian_wiki_config_dir)`, a
 
 0. **Inline vault override (`@name`)** — if the user's request contains an `@<name>` token (e.g. `@work save this`, `query @personal about X`), resolve `<global config dir>/config.<name>` directly and use its `OBSIDIAN_VAULT_PATH`. This **overrides** both the CWD `.env` walk-up and the active symlink, and applies to **that invocation only** — never run `ln -sf` or otherwise change the active vault for an `@name` request. If `<global config dir>/config.<name>` doesn't exist, tell the user it doesn't exist and list the available vaults (the `wiki-switch` **List** logic), then stop — do **not** silently fall back to the default. The `@name` is a routing directive, not content: strip it out before treating the rest of the request as the actual instruction or page text.
 1. **Walk up from CWD** — look for a `.env` file in the current directory, then each parent, up to `$HOME`. Stop at the first `.env` that contains `OBSIDIAN_VAULT_PATH`. If its value is empty, stop there too: tell the user which `.env` blocked resolution (a blank line copied from `.env.example` does this) instead of falling through to the global config.
-2. **Global config** — if no local `.env` found, read the global config (`$(obsidian_wiki_config_dir)/config`).
+   A folder that is itself a vault also ends the walk: if a directory has no such `.env` but holds both `.manifest.json` and `index.md`, it is the vault, so `OBSIDIAN_VAULT_PATH` is that directory. Take the other settings from the `.env` above it, the global `config` or the `config.<name>` whose `OBSIDIAN_VAULT_PATH` is that directory, and use defaults if there is none; never apply another vault's settings. Skip a rebuild archive (`_archives/<timestamp>/`) and keep walking.
+2. **Global config** — if the walk found neither, read the global config (`$(obsidian_wiki_config_dir)/config`).
 3. **Prompt setup** — if neither exists, tell the user: "No config found. Run `wiki-setup` to initialize your wiki."
 
 `@name` is a **per-invocation override** — it targets one vault for one request. `/wiki-switch <name>` is the **persistent default** — it re-points the active symlink for all future requests. Use `@name` to touch the other vault from anywhere without disturbing your default ("brain") vault.
@@ -627,6 +628,8 @@ find_config() {
   dir="$PWD"
   while [[ "$dir" != "$HOME" && "$dir" != "/" ]]; do
     [[ -f "$dir/.env" ]] && grep -q "OBSIDIAN_VAULT_PATH" "$dir/.env" && { echo "$dir/.env"; return; }
+    # A directory instead of a file means: this folder is the vault.
+    [[ -f "$dir/.manifest.json" && -f "$dir/index.md" && "${dir%/*}" != */_archives ]] && { echo "$dir"; return; }
     dir="$(dirname "$dir")"
   done
   [[ -f "$config_dir/config" ]] && { echo "$config_dir/config"; return; }
@@ -647,7 +650,7 @@ STATE_DIR="$(obsidian_wiki_config_dir)/state/$VAULT_ID"
 
 Every skill's setup section should read:
 
-> **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Honor an inline `@name` override first, then walk up from CWD for `.env`, fall back to the global config, else prompt setup. This gives `OBSIDIAN_VAULT_PATH` and any tool-specific path overrides.
+> **Resolve config** — follow the Config Resolution Protocol in `llm-wiki/SKILL.md`. Honor an inline `@name` override first, then walk up from CWD for a `.env` or a vault folder, fall back to the global config, else prompt setup. This gives `OBSIDIAN_VAULT_PATH` and any tool-specific path overrides.
 
 ## Writing Profile Resolution
 
@@ -673,7 +676,7 @@ The wiki is configured through environment variables (see `.env.example`). The o
 - `OBSIDIAN_LINK_FORMAT` — Internal link syntax: `wikilink` (default) or `markdown`
 - `OBSIDIAN_AUTO_SYNC` — The Claude Code hooks sync a vault that has a git remote (pull at session start, push after every turn). `off`/`0`/`false`/`no` turns that off. Default: on.
 - `WIKI_TOKEN_WARN_THRESHOLD` — Emit a warning in `wiki-status` when the full-wiki token estimate exceeds this value (default: `100000`). Set to `0` to disable. See `wiki-status` for the token footprint report.
-- `WIKI_STAGED_WRITES` — When `true`, all LLM-written pages go to `_staging/<category>/` for human review before promotion. When `risky`, only pages with low confidence (below `WIKI_REVIEW_MIN_CONFIDENCE`, default `0.4`) or a contradiction stay there; `obsidian-wiki staging triage` decides. See `wiki-setup` and `wiki-stage-commit` for details.
+- `WIKI_STAGED_WRITES` — When `true`, all LLM-written pages go to `_staging/<category>/` for human review before promotion. When `risky`, only pages with low confidence (below `WIKI_REVIEW_MIN_CONFIDENCE`, default `0.4`), a contradiction or lost content stay there; `obsidian-wiki staging triage` decides. See `wiki-setup` and `wiki-stage-commit` for details.
 - `CODE_UNDERSTANDING_BACKEND` — how wiki-update understands a project before distilling: `auto` (CodeGraph when available, else builtin ast-extract + rg; default), `builtin`, `codegraph` (explicitly require; warn/error if unavailable), or `graphify` (read an existing `graphify-out/graph.json`; `auto` picks it after CodeGraph).
 - `CODE_UNDERSTANDING_CODEGRAPH_BIN` — optional path to the codegraph binary when it isn't on PATH. Read from the environment or global config only; a project `.env` cannot set it.
   Both resolve like `OBSIDIAN_VAULT_PATH`: a real environment variable wins (empty counts as
