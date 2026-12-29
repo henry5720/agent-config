@@ -32,14 +32,14 @@ Windows-MCP、Cua 的工具清單與選項由它們自己的文件管；這份�
 
 ## 選 computer use 工具
 
-確認裝置與服務：依使用者指定、工作與工具描述選服務，不設固定排名，也不因故障自動切另一服務或裝置。未指定或有歧義先問。每種都要確認該裝置的登入桌面 session，local 本機選路不代表桌面條件已滿足。
+使用者指定了工具就照用。沒指定工具時**預設 Cua**：那台裝了 Cua Driver 就用它（從 Linux 還要那台有 herdr），連看畫面、列視窗也一樣；沒裝才用 windows-mcp。windows-mcp 已經連著不算改用它的理由。裝置沒指定或有歧義先問。每種都要確認該裝置的登入桌面 session，local 本機選路不代表桌面條件已滿足。
 
 | 工具 | 怎麼知道能用 | 適合 | 怎麼用 |
 |---|---|---|---|
-| windows-mcp | 本機 stdio／既有 host 連線已配置，再驗協定與桌面；列得到不等於 ready | 使用其 MCP 工具完成使用者選定的操作 | [下一節](#windows-mcp) |
-| Cua | Linux 跑 `mise -C $HOME run cua:remote <host> ps`，那台桌面跑 `cua-driver status`；起好後再驗 call | 需要其視窗／element_token 等工具能力；背景操作須實際驗證，不以版本存在當成功 | [cua.md](cua.md) |
+| Cua（預設） | Linux 跑 `mise -C $HOME run cua:remote <host> ps`：exit 127 是沒裝 Driver 或沒有 herdr，印 `not running` 是有裝、沒起。那台桌面跑 `cua-driver status`。起好後再驗 call | 看畫面、列視窗、點擊、打字；背景操作須實際驗證，不以版本存在當成功 | [cua.md](cua.md) |
+| windows-mcp | 本機 stdio／既有 host 連線已配置，再驗協定與桌面；列得到不等於 ready | 那台沒有 Cua，或使用者指定 | [下一節](#windows-mcp) |
 
-服務故障、權限或使用者擋下來時停，回報失敗與未驗範圍；要換服務先請使用者決定。都沒裝時問使用者，不自動安裝。CUA 原生 local transport 尚未提供，不能把它當 Windows-MCP 的本機路徑。
+選好的工具故障、權限不足或使用者擋下來時停，回報失敗與未驗範圍；要換服務先請使用者決定。都沒裝時問使用者，不自動安裝。CUA 原生 local transport 尚未提供，不能把它當 Windows-MCP 的本機路徑。
 
 新增或換掉一種工具：改這張表，細節放自己的一份 `.md`。要從別台起、收時，加入控制端私人 `services.yaml`；公開的格式範例在 [services.example.yaml](services.example.yaml)，用 `windows-mcp-hosts config check` 驗；部署方式看 dotfiles 的[部署遠端工具的私人配置](https://github.com/henry5720/dotfiles/blob/main/docs/how-to/remote-access/configuration.md)。配置路徑、環境變數、state 和 task 仍叫 `remote-access`，刻意不改名：要遷移每台的私人設定與排程，沒有好處。
 
