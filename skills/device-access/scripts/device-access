@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""（Deprecated）裝置操作入口；每個子指令印 Deprecated 和新指令，行為與 exit code 不變，真正移除另有 issue。
+
+  device-access <up|ps|down> <服務> …        同 remote-access
+  device-access config check [--file <配置>]  唯讀驗證既有 services.yaml
+
+新指令：Windows-MCP 用 windows-mcp-hosts（up、down、ps、key、mcp），CUA 用 mise -C $HOME run cua:remote。
+Python >=3.11；native launcher 共用 remote-access/scripts/requirements-mcp.txt。
+"""
+import importlib
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+SHARED = Path(__file__).resolve().parents[2] / "remote-access" / "scripts"
+sys.path.insert(0, str(SHARED))
+from remote_access_output import deprecated
+
+MODULES = {"config": "remote_access_config", "up": "remote_access_service",
+           "down": "remote_access_service", "ps": "remote_access_service"}
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return
+    if not argv:
+        sys.exit(__doc__.strip())
+    command, args = argv[0], argv[1:]
+    if command not in MODULES:
+        sys.exit("這不是裝置入口子命令；參數看 --help")
+    deprecated("device-access", command)
+    return importlib.import_module(MODULES[command]).main(args, prog=f"device-access {command}")
+
+
+if __name__ == "__main__":
+    from remote_access_output import utf8_output
+    utf8_output()
+    main(sys.argv[1:])

@@ -1,12 +1,13 @@
 """讀取單一私人服務配置並在任何遠端操作前驗證；不讀 key 或連線。"""
 import argparse
+import ntpath
 import os
 import re
 import sys
 from pathlib import Path
 
 FIELDS = {"mode", "port", "local_port", "needs_desktop", "start", "stop", "verify",
-          "key", "allow", "mcp", "proxy", "mcp_local_port", "hosts"}
+          "key", "allow", "mcp", "proxy", "mcp_local_port", "hosts", "local_windows"}
 NAME = re.compile(r"[A-Za-z0-9._-]+")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -40,6 +41,40 @@ def strings(value, where):
         raise ConfigError(f"{where} 必須是非空字串的清單")
 
 
+NATIVE_ENV = {"LOCALAPPDATA", "APPDATA", "USERPROFILE", "PROGRAMFILES", "PROGRAMFILES(X86)", "SYSTEMROOT"}
+
+
+def native_stdio_config(value, where="proxy.local_stdio_windows", environ=None):
+    """靜態驗格式；提供 environ 時才展開允許的 Windows 路徑變數，不執行命令。"""
+    mapping(value, {"command", "args"}, where)
+    if set(value) != {"command", "args"}:
+        raise ConfigError(f"{where} 必須明確提供 command 與 args")
+    command, args = value["command"], value["args"]
+    if not isinstance(command, str) or any(c in command for c in '\x00\r\n$"<>|*?'):
+        raise ConfigError(f"{where}.command 必須是 Windows 絕對 exe 路徑")
+    env = {k.upper(): v for k, v in (environ or {}).items()}
+
+    def expand(match):
+        name = match.group(1).upper()
+        if name not in NATIVE_ENV:
+            raise ConfigError(f"{where}.command 有不允許的環境變數")
+        if environ is None:
+            return r"C:\native-root"
+        if not env.get(name):
+            raise ConfigError(f"{where}.command 所需的環境變數未設定：{name}")
+        return env[name]
+
+    expanded = re.sub(r"%([^%]+)%", expand, command)
+    drive, tail = ntpath.splitdrive(expanded)
+    if ("%" in expanded or not drive or not ntpath.isabs(expanded)
+            or ":" in tail or not expanded.lower().endswith(".exe")
+            or any(c in expanded for c in '\x00\r\n$"<>|*?')):
+        raise ConfigError(f"{where}.command 必須是 Windows 絕對 exe 路徑")
+    if not isinstance(args, list) or any(not isinstance(a, str) or "\x00" in a for a in args):
+        raise ConfigError(f"{where}.args 必須是無 NUL 的字串陣列")
+    return {"command": expanded, "args": list(args)}
+
+
 def validate_service(svc, where):
     mapping(svc, FIELDS - {"hosts"}, where)
     mode = svc.get("mode")
@@ -48,6 +83,8 @@ def validate_service(svc, where):
         raise ConfigError(f"{where}.mode 舊名稱已停用，請明確改為 {replacement}；不會自動改寫配置")
     if mode not in ("tailscale-serve", "ssh-forward", "herdr"):
         raise ConfigError(f"{where}.mode 只支援 tailscale-serve、ssh-forward、herdr")
+    if "local_windows" in svc and not isinstance(svc["local_windows"], bool):
+        raise ConfigError(f"{where}.local_windows 必須是 boolean")
     if "needs_desktop" in svc and not isinstance(svc["needs_desktop"], bool):
         raise ConfigError(f"{where}.needs_desktop 必須是 boolean")
     if "allow" in svc:
@@ -61,9 +98,14 @@ def validate_service(svc, where):
         if not isinstance(env, str) or not ENV_NAME.fullmatch(env):
             raise ConfigError(f"{where}.key.env 必須是變數名稱，不是秘密值")
     if "proxy" in svc:
-        mapping(svc["proxy"], {"local_stdio"}, f"{where}.proxy")
-        if not isinstance(svc["proxy"].get("local_stdio"), str) or not svc["proxy"]["local_stdio"].strip():
+        proxy = svc["proxy"]
+        mapping(proxy, {"local_stdio", "local_stdio_windows"}, f"{where}.proxy")
+        if not proxy:
+            raise ConfigError(f"{where}.proxy 必須至少配置一種 stdio")
+        if "local_stdio" in proxy and (not isinstance(proxy["local_stdio"], str) or not proxy["local_stdio"].strip()):
             raise ConfigError(f"{where}.proxy.local_stdio 必須是路徑")
+        if "local_stdio_windows" in proxy:
+            native_stdio_config(proxy["local_stdio_windows"], f"{where}.proxy.local_stdio_windows")
     if "mcp_local_port" in svc:
         port(svc["mcp_local_port"], f"{where}.mcp_local_port")
     if mode == "herdr":
@@ -149,6 +191,8 @@ def read_services(path):
             raise ConfigError("服務名稱格式不正確")
         mapping(svc, FIELDS, name)
         base = {k: v for k, v in svc.items() if k != "hosts"}
+        if "local_windows" in base and (name != "cua" or base.get("mode") != "herdr"):
+            raise ConfigError("local_windows 只允許 services.cua 的 mode: herdr base definition")
         validate_service(base, name)
         hosts = svc.get("hosts", {})
         if not isinstance(hosts, dict):
@@ -157,8 +201,15 @@ def read_services(path):
             if not isinstance(host, str) or not NAME.fullmatch(host):
                 raise ConfigError(f"{name}.hosts 的 Host 名稱格式不正確")
             mapping(override, FIELDS - {"hosts"}, f"{name}.hosts.{host}")
+            if "local_windows" in override:
+                raise ConfigError(f"{name}.hosts.{host}.local_windows 不允許 host override 授權本機")
             validate_service({**base, **override}, f"{name}.hosts.{host}")
     return services
+
+
+def cua_local_enabled(name, definition):
+    """只看已驗證的 base 許可；不解析 host override、不探測或啟服務。"""
+    return name == "cua" and definition.get("mode") == "herdr" and definition.get("local_windows") is True
 
 
 def load_services(path=None):

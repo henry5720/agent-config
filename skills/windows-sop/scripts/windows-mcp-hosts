@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""一個 MCP 入口接本機加好幾台 Windows 的 Windows-MCP（官方沒有這個）。
+
+  windows-mcp-hosts config check [--file <配置>]            唯讀驗證配置，不連遠端
+  windows-mcp-hosts up <服務> <host> …                      在那台起服務、開 serve、驗證
+  windows-mcp-hosts down <服務> <host>                      收掉那台的服務和 serve
+  windows-mcp-hosts ps [<服務> [<host>]]                    列出在跑的服務、接哪台、驗證過沒
+  windows-mcp-hosts key <init|rotate>                       agent 這台的固定 key：產生、換新並同步
+  windows-mcp-hosts mcp <服務>                              stdio MCP 入口，工具必填 host（SSH alias）或 local:true（互斥）
+
+服務配置預設讀 $XDG_CONFIG_HOME/remote-access/services.yaml（未設定時 ~/.config/remote-access/services.yaml）。
+REMOTE_ACCESS_SERVICES 可整份指定另一個檔案；缺檔或損壞就停止，不載入 example。
+公開範例在 windows-sop skill 的 services.example.yaml，host 是 ssh config 的 Host。
+沿用 REMOTE_ACCESS_* 環境變數與 ~/.config/remote-access/ 是刻意和舊 CLI 共用設定，#210 移除舊 CLI 時一併改名；
+services.yaml 裡 mode: herdr／local_windows（cua 條目）只容忍、不處理。
+CUA 不在這支：用 mise 全域任務 cua:remote。Funnel 用 tailscale funnel、quick tunnel 用 cloudflared tunnel、轉別台 port 用 ssh -N -L。
+各子命令的參數看 `windows-mcp-hosts <子命令> --help`。
+"""
+import importlib
+import sys
+from pathlib import Path
+
+# 子命令的模組放在同目錄；skill 資料夾會 sync 到各 client，不留 __pycache__
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+SUBCOMMANDS = {
+    "up": "hosts_service", "down": "hosts_service", "ps": "hosts_service",
+    "key": "hosts_key", "mcp": "hosts_mcp", "config": "hosts_config",
+}
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        sys.exit(0)
+    if not argv or argv[0] not in SUBCOMMANDS:
+        sys.stderr.write(__doc__.strip() + "\n")
+        sys.exit(2)
+    importlib.import_module(SUBCOMMANDS[argv[0]]).main(argv[1:], prog=f"windows-mcp-hosts {argv[0]}")
+
+
+if __name__ == "__main__":
+    from hosts_output import utf8_output
+    utf8_output()
+    main(sys.argv[1:])
