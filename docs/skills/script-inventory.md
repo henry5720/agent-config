@@ -65,7 +65,7 @@ dotfiles 路徑以〈盤點範圍〉的基準 commit 為準，`docs/` 底下只�
 
 | 腳本 | 呼叫端 | 外部工具 | 測試 |
 |---|---|---|---|
-| `gps.ps1` | pms-sop 的 [punch.md](../../skills/pms-sop/punch.md)（本機、WSL、ssh 三種跑法） | Windows PowerShell 5.1、Windows 定位權限 | 沒有 |
+| `gps.ps1` | pms-sop 的 [location.md](../../skills/pms-sop/location.md)（本機、WSL、ssh 三種跑法） | Windows PowerShell 5.1、Windows 定位權限 | 沒有 |
 | `render-report.py` | verify-in-browser、pr-review-and-verify 的收尾 comment；dotfiles `docs/how-to/windows-skills.md` | `uv`（勾 agent-config 時由 mise 裝）、`jsonschema` | `tests/test_browser_verification.py` |
 
 ## 後續遷移清單
