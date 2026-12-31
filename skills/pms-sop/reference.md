@@ -13,6 +13,9 @@
 - **WSL 寫 `powershell.exe` 全路徑**：有些 shell 的 PATH 沒有 Windows 目錄，直接打 `powershell.exe` 會 command not found。
 - **未指派事項與 `project_note`**：2026-12-15 網頁新增五筆未指派事項，下班送出後五筆名稱、專案與工時均讀回吻合。本機 `senyu-pms` 的 `app/ui/attendance-work-picker.tsx` 對應 `project_note`，`db/postgres/time-tracking-domain.ts` 把它存到工時紀錄，不建立正式任務。當次只驗了網頁寫入與讀回，未取得 request body，也未完成同日 MCP 寫入對照；本機碼不能單獨證明正式站部署版本。
 - **`project_note` 的 `targetId`**：2026-12-14 MCP 用新的 UUIDv4，連同 `projectId`、`title`（當時上限 80 字）實測成功。往後照當次 schema；同一次重試保留原識別與提交內容，避免重複。
-- **總結與每筆說明分開**：2026-12-14、15 的正式站打卡明細都有工時內容，但「當日總結」為未填寫。本機 `app/ui/attendance/attendance-page.tsx` 在有未完成指派工作時隱藏 `dayNote` 且不送該欄；MCP schema 另有 `dayNote`。正式環境在相同條件下的 MCP 行為與產品意圖尚未驗證，不能只看 schema 就承諾可填。需要驗證時先查現況，不為測試重複打卡。
+- **總結與每筆說明分開**：本人名下有任何未完成的指派工作時，送出不帶 `dayNote`，總結只留在對話；各筆成果寫 `workNote`。
+  - 實測：2026-12-30、12-31 MCP `clock_out` 帶 `dayNote` 都被拒，訊息「有被指派的 Issue、任務或子任務時，請回報項目；summary 僅限沒有指派工作的人員。」
+  - 規則在本機 `senyu-pms`（`beea1b7f9`）的 `db/postgres/time-tracking-domain.ts:1522-1527`：全公司範圍內，本人還有狀態不是 `done` 的任務／子任務，或不是 `resolved` 的問題，非空白的 `dayNote` 就回 422，跟當天報了哪些項目無關。
+  - `clock_out`（同檔 :202）和 `amend_own_day`（:406）呼叫同一個檢查，事後修改沒有例外；`amend_own_day` 省略 `dayNote` 會保留原值（:480）。`amend_own_day` 被拒只看過原始碼，沒有在正式站實測。
 - **macOS、Linux 還沒有腳本。** macOS 有 Homebrew cask `corelocationcli` 可讀 CoreLocation，未實測；
   Linux 的 GeoClue 原本靠已關閉的 Mozilla Location Service，不建議。

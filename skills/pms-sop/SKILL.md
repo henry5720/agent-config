@@ -11,11 +11,11 @@ description: PMS 的個人用法：唯讀查當日工作與相關討論；開、
 - **打卡**（上班卡、下班匯總、補打卡、每日總結）：讀 [punch.md](punch.md)。
 - **逾期任務結案**：讀 [completion.md](completion.md)，按原完成條件與驗收證據決定能否關閉。
 - **傳私訊、附檔**：讀 [messages.md](messages.md)。
-- **唯讀查當日工作／討論**：讀 [工作蒐集](../daily-worklog/activity.md)；agent 按該流程直接呼叫 PMS MCP，不必觸發另一支 skill。蒐集本身不改已讀、工時或工作狀態。
+- **唯讀查當日工作／討論**：讀 [工作蒐集](../daily-worklog/activity.md)；agent 按該流程直接呼叫 PMS MCP，不必觸發另一支 skill。
 
 ## 連線
 
-- 用 `pms` MCP；先確認本次 session 真的列得到工具、讀其 description／input schema，再做唯讀查詢。工具名與 operation 是導航，參數、限制與權限以當次工具及服務回應為準；這份只定義個人使用方式，不複製 API 契約。
+- 用 `pms` MCP；先確認本次 session 真的列得到工具、讀其 description／input schema，再做唯讀查詢。
 - MCP 可用不代表瀏覽器已登入，反之亦然。缺工具與登入過期分開處理，不為缺工具索取帳密或自動改走瀏覽器。
 - 這個 session 載不到 PMS 工具時，先回報缺口。只有使用者明確同意另啟 Claude 執行時，才用既有的 headless 備援：
 
