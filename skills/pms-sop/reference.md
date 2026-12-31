@@ -7,7 +7,11 @@
   2026-12-31 從 EC2 ssh 到 henry-laptop：`accuracy` 70，整個指令 3.7 秒。
 - **筆電本機的精確度**：2026-11-19、11-26、11-27 在辦公室（台北松山）66–73 m，
   地址解析成「台北市松山區敦化北路2號附近」，跟網頁打卡的紀錄一致。
-- **伺服器的定位時效**：`capturedAt` 早於現在 2 分鐘以上，或晚於現在 30 秒以上，回「裝置定位已過期」。
+- **伺服器的定位時效**：`capturedAt` 早於現在 2 分鐘以上，或晚於現在 30 秒以上，回「裝置定位已過期，請重新定位後打卡。」
+  （`senyu-pms` `beea1b7f9` 的 `lib/attendance-roster.ts:226-229`；`clock_in`、`clock_out`、`makeup_punch`、`amend_own_day` 補下班卡時都會檢查）。
+  `location.md` 因此不寫時效規則：2026-12-31 用假 PMS 伺服器乾跑，模擬定位過期 6 次，agent 都自己重抓一次再送。
+- **Windows 會回快取的定位**：2026-12-31 在 henry-laptop 連抓 6 次，`capturedAt` 約每 13 秒才更新一次；
+  緊接著重抓可能拿到同一筆，但仍在伺服器的 2 分鐘內。
 - **`gps.ps1` 只能有 ASCII 字元。** Windows PowerShell 5.1 把沒有 BOM 的 UTF-8 當系統編碼讀，
   2026-11-26 加了中文註解就整支解析失敗（`MissingEndParenthesisInMethodCall`）。
 - **WSL 寫 `powershell.exe` 全路徑**：有些 shell 的 PATH 沒有 Windows 目錄，直接打 `powershell.exe` 會 command not found。
